@@ -1,8 +1,16 @@
 import type { Rich } from "./markdown.ts";
 import { capture, type Range } from "./review.ts";
+import { lastSeen, type Verdict } from "./revision.ts";
 
 // A plain string is a private note, including every reply written before v0.4. Never send one to a model.
-export type Message = { by: "you" | "editor"; text: string; at: number; about?: string };
+export type Message = {
+  by: "you" | "editor";
+  text: string;
+  at: number;
+  about?: string;
+  verdict?: Verdict;
+  removed?: boolean;
+};
 export type Reply = string | Message;
 export const briefFields = [
   ["audience", "Who is this for?", "Readers, and what they already know"],
@@ -21,6 +29,8 @@ export type Thread = { body: string; review?: unknown; original: string; detache
   };
 export type DiscussRequest = { note: number; question: string };
 export type DiscussResult = { error: string; reply: string; about: string };
+export type RecheckResult = DiscussResult & { verdict: Verdict | "" };
+export type Recheck = (request: { note: number }, signal: AbortSignal) => Promise<RecheckResult>;
 export type Discuss = (request: DiscussRequest, signal: AbortSignal) => Promise<DiscussResult>;
 export const noReply = (error: string): DiscussResult => ({ error, reply: "", about: "" });
 
@@ -67,6 +77,19 @@ export function textAt(doc: Rich, { from, to }: Range) {
   return text;
 }
 
+/** The latest sent messages that fit in `limit` characters. Private notes are never among them. */
+export function conversationOf(replies: Reply[], limit: number) {
+  const sent = messagesOf(replies);
+  const conversation: { from: string; text: string }[] = [];
+  let room = limit;
+  for (const { by, text } of sent.toReversed()) {
+    room -= text.length;
+    if (room < 0) break;
+    conversation.unshift({ from: by === "you" ? "writer" : "editor", text });
+  }
+  return { conversation, omitted: sent.length - conversation.length };
+}
+
 /** What one question sends: the thread without private notes, its passage, and a little text either side. */
 export function threadInput(doc: Rich, note: Thread, brief: Brief | undefined) {
   const current = note.detached ? "" : textAt(doc, note);
@@ -94,25 +117,20 @@ export function threadInput(doc: Rich, note: Thread, brief: Brief | undefined) {
     );
     before.reverse();
   }
-  const sent = messagesOf(note.replies);
-  const conversation: { from: string; text: string }[] = [];
-  let room = threadLimit;
-  for (const { by, text } of sent.toReversed()) {
-    room -= text.length;
-    if (room < 0) break;
-    conversation.unshift({ from: by === "you" ? "writer" : "editor", text });
-  }
+  const { conversation, omitted } = conversationOf(note.replies, threadLimit);
+  const seen = lastSeen(note);
   return {
     about: current || note.original,
     input: {
       ...(brief ? { brief } : {}),
       passage: current || note.original,
       ...(current && current !== note.original ? { passageWhenNoted: note.original } : {}),
+      ...(current && seen !== note.original && seen !== current ? { passageLastDiscussed: seen } : {}),
       ...(note.detached ? { passageWasDeleted: true } : {}),
       before,
       after,
       note: { from: note.review ? "editor" : "writer", text: note.body },
-      ...(conversation.length < sent.length ? { earlierMessagesOmitted: true } : {}),
+      ...(omitted ? { earlierMessagesOmitted: true } : {}),
       conversation,
     },
   };

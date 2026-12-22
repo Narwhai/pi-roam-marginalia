@@ -80,13 +80,15 @@ const simulate = (...scripts) =>
     assert(scripts.length);
     return scripts.shift();
   });
-assert.deepEqual(await simulate("[]"), { notes: [], withheld: 0, error: "" });
-assert.deepEqual(await simulate(JSON.stringify(notes), "[true,false]"), {
+const nothing = { notes: [], followUps: [], overall: null, withheld: 0, error: "", version: "" };
+assert.deepEqual(await simulate("[]"), nothing);
+assert.deepEqual(await simulate(JSON.stringify(notes), '["Second"]'), {
+  ...nothing,
   notes: [notes[0]],
   withheld: 1,
-  error: "",
 });
-for (const invalid of ["[]", "[true]", "[1,false]", "foo", "[true,true,true]"])
+assert.equal((await simulate(JSON.stringify(notes), "[]")).notes.length, 2);
+for (const invalid of ["[true]", "[1]", "foo", '["not there"]', '[""]', "{}"])
   assert((await simulate(JSON.stringify(notes), invalid)).error);
 const event = {
   type: "message_end",
@@ -109,6 +111,14 @@ for (const e of [
   { content: [{ type: "toolCall" }] },
 ])
   assert.throws(() => extractAnswer(JSON.stringify({ ...event, message: { ...event.message, ...e } })));
+const failed = { type: "message_end", message: { ...event.message, stopReason: "error", content: [] } };
+assert.equal(extractAnswer([failed, event].map((e) => JSON.stringify(e)).join("\n")), "[]");
+assert.throws(() => extractAnswer(JSON.stringify(failed)));
+assert.throws(() => extractAnswer([event, event].map((e) => JSON.stringify(e)).join("\n")));
+// A checker that lists a whole comment is asked once more, then believed.
+const whole = JSON.stringify([notes[0].comment]);
+assert.equal((await simulate(JSON.stringify(notes), whole, "[]")).notes.length, 2);
+assert.deepEqual((await simulate(JSON.stringify(notes), whole, whole)).notes, [notes[1]]);
 console.log(
   "Schema, independent approval, malformed checker, no issues, provider pinning and tool refusal OK",
 );
@@ -152,7 +162,8 @@ console.log(
   const cut = threadInput(json, { ...note, replies: long }, undefined).input;
   assert(cut.earlierMessagesOmitted && cut.conversation.length === 8);
   assert.equal(cut.conversation.at(-1).text[0], "1");
-  const talk = (...scripts) => respond(thread, async () => scripts.shift());
+  const talk = (...scripts) =>
+    respond(thread, async () => (scripts.length > 1 ? scripts.shift() : scripts[0]));
   assert.equal((await talk('{"reply":"Then it works."}', "[]")).reply, "Then it works.");
   for (const checks of ['["SECRET"]', '["not in it"]', '[""]', "true", "nope", "[true]", '{"a":1}']) {
     const result = await talk('{"reply":"SECRET"}', checks);
@@ -175,4 +186,168 @@ console.log(
   for (const bad of ["", " ", '{"reply":', "```json\n{}\n```", "x".repeat(1201)])
     assert.equal(parseReply(bad), null);
   console.log("Conversation context, private notes, limits, veto and malformed answers OK");
+}
+
+// Revisions: what a re-review reads, how verdicts are taken, and what is never sent.
+{
+  const { earlierNotes, followable, lastSeen, docOf, textOf } = await import("./revision.ts");
+  const { parseReassessment, recheck } = await import("./editorial.ts");
+  const { threadInput } = await import("./conversation.ts");
+  const doc = parse("The new claim is narrow.\n\nSecond line.\n\nThird line.").doc;
+  const [first, second, third] = capture(doc, null).anchors;
+  const ed = (text, about) => ({ by: "editor", text, at: 1, about });
+  const you = (text) => ({ by: "you", text, at: 1 });
+  const notes = [
+    {
+      ...first,
+      id: 1,
+      original: "The old claim is wide.",
+      body: "Too wide?",
+      review: {},
+      replies: ["PRIVATE", you("Local only.")],
+    },
+    { ...second, id: 2, body: "PRIVATE own note", replies: ["PRIVATE"] },
+    { ...second, id: 3, body: "Mine, asked", replies: [you("Is it flat?"), ed("Yes.", second.original)] },
+    { ...third, id: 4, body: "Settled long ago", review: {}, replies: [], closed: true },
+    {
+      from: 1,
+      to: 1,
+      id: 5,
+      original: "Gone text.",
+      body: "Unclear",
+      review: {},
+      replies: [],
+      detached: true,
+    },
+  ];
+  const earlier = earlierNotes(doc, notes, null);
+  assert.deepEqual(earlier.kept.map((n) => n.id).sort(), [1, 3, 4, 5]);
+  assert(!JSON.stringify(earlier).includes("PRIVATE"));
+  assert.deepEqual(
+    followable(earlier)
+      .map((n) => n.id)
+      .sort(),
+    [1, 3, 5],
+  );
+  const wire = (id) => earlier.kept.find((n) => n.id === id).wire;
+  assert.deepEqual(wire(1), {
+    id: 1,
+    status: "open",
+    passageWhenNoted: "The old claim is wide.",
+    passageNow: "The new claim is narrow.",
+    note: { from: "editor", text: "Too wide?" },
+    conversation: [{ from: "writer", text: "Local only." }],
+  });
+  assert(wire(3).passageUnchanged && wire(5).passageWasDeleted);
+  assert.deepEqual(
+    earlierNotes(doc, notes, second).kept.map((n) => n.id),
+    [3],
+  );
+  const many = Array.from({ length: 60 }, (_, i) => ({
+    ...third,
+    id: i + 1,
+    body: "x".repeat(300),
+    review: {},
+    replies: [],
+    closed: i > 4,
+  }));
+  const cut = earlierNotes(doc, many, null);
+  assert(cut.omitted > 0 && followable(cut).length === 5, "Open notes are kept before resolved ones");
+  assert.equal(lastSeen(notes[0]), "The old claim is wide.");
+  assert.equal(lastSeen({ original: "a", replies: [ed("x", "b"), you("y")] }), "b");
+  assert.equal(textOf(docOf(JSON.stringify({ raw: "One.\n\nTwo." }))), "One.\nTwo.");
+
+  const answer = (notes, overall = null) => JSON.stringify({ notes, overall });
+  const whole = { improved: "mixed", intention: "kept", text: "Clearer." };
+  assert(parseReassessment(answer([{ id: 1, verdict: "settled", comment: "Fine." }], whole), [1], true));
+  for (const [bad, compared] of [
+    [answer([{ id: 9, verdict: "settled", comment: "x" }]), false],
+    [answer([{ id: 1, verdict: "great", comment: "x" }]), false],
+    [answer([{ id: 1, verdict: "same", comment: " " }]), false],
+    [
+      answer([
+        { id: 1, verdict: "same", comment: "x" },
+        { id: 1, verdict: "same", comment: "x" },
+      ]),
+      false,
+    ],
+    [answer([]), true],
+    [answer([], { ...whole, improved: "toString" }), true],
+    ["[]", false],
+  ])
+    assert.equal(parseReassessment(bad, [1], compared), null);
+
+  const request = {
+    range: null,
+    passages: [first, second, third].map((a) => a.original),
+    focus: ["Flow"],
+    question: "",
+    followUp: true,
+    compare: "v",
+  };
+  const context = { earlier, previous: ["The old claim is wide."] };
+  const sent = [];
+  const run = (reply) =>
+    evaluate(
+      request,
+      async (_policy, text) => {
+        const input = JSON.parse(text);
+        sent.push(input);
+        return reply(input);
+      },
+      context,
+    );
+  const result = await run((input) =>
+    input.comments
+      ? "[true]"
+      : input.proposed
+        ? JSON.stringify(input.passages ? [] : ["SUPPLIED LINE"])
+        : input.openNotes
+          ? answer(
+              [
+                { id: 1, verdict: "settled", comment: "The old claim is wide no longer." },
+                { id: 3, verdict: "better", comment: "Try SUPPLIED LINE." },
+              ],
+              whole,
+            )
+          : JSON.stringify([{ passage: 2, comment: "Abrupt." }]),
+  );
+  assert.deepEqual(result.followUps, [
+    { note: 1, verdict: "settled", comment: "The old claim is wide no longer.", about: first.original },
+  ]);
+  assert.deepEqual([result.notes.length, result.withheld, result.overall], [1, 1, whole]);
+  assert.equal(sent.length, 4);
+  assert(
+    sent.some((i) => i.passages && i.earlierNotes.length === 4),
+    "New issues know the earlier notes",
+  );
+  assert(!JSON.stringify(sent).includes("PRIVATE"));
+  // One unreadable reading shows nothing at all.
+  assert((await run((input) => (input.openNotes ? "nope" : "[]"))).error);
+  // No focus: only the follow-up runs. Nothing chosen: refused.
+  const calls = [];
+  await evaluate(
+    { ...request, focus: [] },
+    async (_p, t) => {
+      calls.push(t);
+      return calls.length === 1 ? answer([], whole) : "[]";
+    },
+    context,
+  );
+  assert.equal(calls.length, 2);
+  assert((await evaluate({ ...request, focus: [], followUp: false }, async () => "[]", { earlier })).error);
+
+  const thread = threadInput(doc, notes[0], undefined);
+  const judge = (...scripts) =>
+    recheck(thread, async () => (scripts.length > 1 ? scripts.shift() : scripts[0]));
+  assert.deepEqual(await judge('{"verdict":"settled","reply":"Narrow now."}', "[]"), {
+    error: "",
+    reply: "Narrow now.",
+    about: first.original,
+    verdict: "settled",
+  });
+  for (const bad of ['{"verdict":"ok","reply":"x"}', '{"reply":"x"}', "Narrow now.", '{"verdict":"settled"}'])
+    assert.equal((await judge(bad, "[]")).verdict, "");
+  assert.equal((await judge('{"verdict":"better","reply":"Try local claim."}', '["local claim"]')).reply, "");
+  console.log("Re-review input, verdicts, withheld parts, limits and private notes OK");
 }

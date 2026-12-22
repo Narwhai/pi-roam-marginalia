@@ -61,7 +61,7 @@ const fs=require('node:fs');
 const input=JSON.parse(fs.readFileSync(0,'utf8'));
 fs.appendFileSync(${JSON.stringify(log)},JSON.stringify(input)+'\\n');
 const last=input.conversation?.at(-1)?.text ?? '';
-const reply=input.proposedReply ? (last==='veto' ? ['Answer to'] : []) : input.passages ? [] : {reply:'Answer to: '+last};
+const reply=input.proposed ? (last==='veto' ? ['Answer to'] : []) : input.passages ? [] : {reply:'Answer to: '+last};
 const msg={role:'assistant',provider:'openai-codex',model:'gpt-6-luna',stopReason:'stop',content:[{type:'text',text:JSON.stringify(reply)}]};
 setTimeout(()=>console.log(JSON.stringify({type:'message_end',message:msg})),last.startsWith('slow')?1500:0);`,
     { mode: 0o700 },
@@ -162,6 +162,7 @@ setTimeout(()=>console.log(JSON.stringify({type:'message_end',message:msg})),las
 
   await p.getByText("Saved to Pi").waitFor();
   await click("Review");
+  await p.getByLabel(/^Follow up on/).uncheck();
   await p.getByText("Writing brief included").click();
   await p.getByRole("dialog").getByText("Night walkers").waitFor();
   await click("Start review");

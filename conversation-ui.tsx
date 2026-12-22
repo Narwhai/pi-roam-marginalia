@@ -8,8 +8,10 @@ import {
   type Brief,
   type Discuss,
   type Message,
+  type Recheck,
   type Reply,
 } from "./conversation.ts";
+import { lastSeen, verdicts } from "./revision.ts";
 import type { Editor, Note } from "./editor.ts";
 import s from "./desk.module.css";
 
@@ -87,18 +89,21 @@ export type Talk = {
   busy: boolean;
   problem: { note: number; text: string } | null;
   ask: (note: Note, question?: string) => void;
+  /** Has the editor judge the note against the passage as it is now. */
+  recheck: (note: Note) => void;
   stop: () => void;
 };
 export function useTalk(
   editor: RefObject<Editor | null>,
   discuss: Discuss | undefined,
+  recheck: Recheck | undefined,
   reviewing: boolean,
 ): Talk | undefined {
   const active = useRef<AbortController | null>(null);
   const [pending, setPending] = useState<number | null>(null);
   const [problem, setProblem] = useState<Talk["problem"]>(null);
   useEffect(() => () => active.current?.abort(), []);
-  if (!discuss) return undefined;
+  if (!discuss || !recheck) return undefined;
   const append = (id: number, message: Message) => {
     const doc = editor.current;
     if (!doc) return;
@@ -131,11 +136,42 @@ export function useTalk(
       }
     }
   }
+  async function check(note: Note) {
+    const target = editor.current;
+    if (!target || active.current || reviewing) return;
+    const control = new AbortController();
+    const removed = !!note.detached;
+    active.current = control;
+    setPending(note.id);
+    setProblem(null);
+    try {
+      const { error, reply, about, verdict } = await recheck!({ note: note.id }, control.signal);
+      if (control.signal.aborted || editor.current !== target) return;
+      if (error || !verdict) setProblem({ note: note.id, text: error });
+      else
+        append(note.id, {
+          by: "editor",
+          text: reply,
+          at: Date.now(),
+          about,
+          verdict,
+          ...(removed ? { removed } : {}),
+        });
+    } catch {
+      if (!control.signal.aborted) setProblem({ note: note.id, text: "Connection interrupted. Try again." });
+    } finally {
+      if (active.current === control) {
+        active.current = null;
+        setPending(null);
+      }
+    }
+  }
   return {
     pending,
     busy: pending !== null || reviewing,
     problem,
     ask: (note, question) => void ask(note, question),
+    recheck: (note) => void check(note),
     stop: () => {
       active.current?.abort();
       active.current = null;
@@ -159,6 +195,8 @@ export const countsOf = (replies: Reply[]) => {
   const talk = messagesOf(replies).length;
   return { talk, private: replies.length - talk };
 };
+/** An editor's verdict given once the passage was gone. */
+const sawRemoval = (msg: Reply) => typeof msg !== "string" && !!msg.removed;
 /** Under each comment, two branches: the conversation with the editor, and notes to self that are never sent. */
 export function Branches({
   note,
@@ -182,6 +220,9 @@ export function Branches({
   const label = (name: string, count: number) => (count ? `${name} · ${count}` : name);
   const value = unsent[branch].trim();
   const mine = talk.pending === note.id;
+  const waiting = unanswered(note.replies) !== undefined;
+  const problem = talk.problem?.note === note.id ? talk.problem.text : "";
+  const revised = current !== lastSeen(note) && !(note.detached && note.replies.some(sawRemoval));
   return (
     <div className={s.branches} data-branch={branch}>
       <div className={s.fork}>
@@ -201,7 +242,8 @@ export function Branches({
             )
           : branch === "talk" && (
               <p key={i} className={s.reply} data-by={msg.by}>
-                <b>{msg.by === "you" ? "You" : "Editor"}</b> · {msg.text}
+                <b>{msg.by === "you" ? "You" : "Editor"}</b> ·{" "}
+                {msg.verdict && <b data-verdict={msg.verdict}>{verdicts[msg.verdict]}</b>} {msg.text}
                 {msg.about !== undefined && current !== msg.about && (
                   <small>About an earlier version of this passage</small>
                 )}
@@ -220,14 +262,26 @@ export function Branches({
                 The editor is reading… <button onClick={talk.stop}>Stop</button>
               </p>
             ) : (
-              unanswered(note.replies) !== undefined && (
-                <p role="status">
-                  {talk.problem?.note === note.id ? talk.problem.text : "No answer yet."}{" "}
-                  <button disabled={talk.busy} onClick={() => talk.ask(note)}>
-                    Try again
-                  </button>
-                </p>
-              )
+              <>
+                {(waiting || problem) && (
+                  <p role="status">
+                    {problem || "No answer yet."}{" "}
+                    {waiting && (
+                      <button disabled={talk.busy} onClick={() => talk.ask(note)}>
+                        Try again
+                      </button>
+                    )}
+                  </p>
+                )}
+                {revised && (
+                  <p className={s.revised}>
+                    {note.detached ? "You removed this passage." : "You changed this passage."}{" "}
+                    <button disabled={talk.busy} onClick={() => talk.recheck(note)}>
+                      Check my revision
+                    </button>
+                  </p>
+                )}
+              </>
             ))}
           <textarea
             key={branch}
@@ -253,7 +307,7 @@ export function Branches({
           </div>
           <small>
             {branch === "talk"
-              ? "Asking sends this note, its passage, nearby text, your brief and this conversation to OpenAI."
+              ? "Asking or checking sends this note, its passage, nearby text, your brief and this conversation to OpenAI."
               : "Only for you. Never sent to the editor or exported."}
           </small>
         </div>

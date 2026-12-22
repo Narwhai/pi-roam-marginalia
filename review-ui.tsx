@@ -11,15 +11,27 @@ import {
   type Anchor,
 } from "./review.ts";
 import { BriefSummary } from "./conversation-ui.tsx";
+import { useVersion, useVersions, type Past } from "./history-ui.tsx";
+import {
+  docOf,
+  earlierNotes,
+  followable,
+  lastSeen,
+  verdicts,
+  versionName,
+  type Verdict,
+} from "./revision.ts";
 import s from "./desk.module.css";
 
 type ReviewStart = { request: ReviewRequest; anchors: Anchor[]; snapshot: Editor["wg"]["state"]["doc"] };
 export function ReviewForm({
   editor,
+  past,
   start,
   close,
 }: {
   editor: Editor;
+  past: Past;
   start: (initial: ReviewStart) => void;
   close: () => void;
 }) {
@@ -43,12 +55,42 @@ export function ReviewForm({
       return e instanceof Error ? e.message : "Unable to read this passage.";
     }
   }, [range, initial]);
+  const earlier = useMemo(() => earlierNotes(initial.doc.toJSON(), editor.notes(), range), [range, initial]);
+  const open = followable(earlier).length;
+  const [follow, setFollow] = useState(true);
+  const following = follow && open > 0;
+  // The last reviewed version is the natural one to compare with, until the writer picks another.
+  const { versions, error: unlisted } = useVersions(past);
+  const [picked, pickVersion] = useState<string>();
+  const wanted = selected
+    ? ""
+    : (picked ?? versions?.find((v) => v.kind === "review" && v.review?.scope === "all")?.version ?? "");
+  const stored = useVersion(past, wanted || null);
+  const previous = useMemo(() => {
+    if (!stored?.body) return stored?.error;
+    try {
+      return capture(docOf(stored.body), null).anchors.map((a) => a.original);
+    } catch {
+      return "This version is too long to compare, or has no prose.";
+    }
+  }, [stored?.body, stored?.error]);
+  const unchanged =
+    Array.isArray(previous) &&
+    typeof preview !== "string" &&
+    previous.length === preview.anchors.length &&
+    previous.every((text, i) => text === preview.anchors[i].original);
+  const compare = wanted && Array.isArray(previous) && !unchanged ? wanted : null;
+  const ready =
+    typeof preview !== "string" &&
+    (versions !== undefined || unlisted !== undefined || selected) &&
+    (!wanted || previous !== undefined) &&
+    (focus.length > 0 || following || compare !== null);
   return (
     <form
       className={s.review}
       onSubmit={(e) => {
         e.preventDefault();
-        if (typeof preview === "string" || !focus.length) return;
+        if (typeof preview === "string" || !ready) return;
         start({
           snapshot: initial.doc,
           anchors: preview.anchors,
@@ -57,6 +99,8 @@ export function ReviewForm({
             passages: preview.anchors.map((a) => a.original),
             focus,
             question: question.trim(),
+            followUp: following,
+            compare,
           },
         });
       }}
@@ -93,6 +137,39 @@ export function ReviewForm({
           </label>
         ))}
       </fieldset>
+      {(open > 0 || !!versions?.length) && (
+        <fieldset className={s.since}>
+          <legend>Your revision</legend>
+          <label>
+            <input
+              type="checkbox"
+              checked={following}
+              disabled={!open}
+              onChange={(e) => setFollow(e.target.checked)}
+            />
+            {open
+              ? `Follow up on ${open} open ${open === 1 ? "note" : "notes"}`
+              : "No open notes to follow up"}
+          </label>
+          {!selected && !!versions?.length && (
+            <label>
+              Compare with
+              <select value={wanted} onChange={(e) => pickVersion(e.target.value)}>
+                <option value="">Nothing</option>
+                {versions.map((v) => (
+                  <option key={v.version} value={v.version}>
+                    {versionName(v)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {unchanged && <p>The text is the same as that version, so there is nothing to compare.</p>}
+          {typeof previous === "string" && <p role="alert">{previous}</p>}
+          {!focus.length && (following || compare) && <p>No focus chosen: this looks for no new issues.</p>}
+        </fieldset>
+      )}
+      {unlisted && <p role="alert">Earlier versions could not be read. {unlisted}</p>}
       <label className={s.question}>
         What should the reviewer know? (optional)
         <textarea
@@ -104,6 +181,36 @@ export function ReviewForm({
         />
       </label>
       <BriefSummary brief={editor.brief()} />
+      {earlier.kept.length > 0 && (
+        <details>
+          <summary>
+            Earlier notes included · {earlier.kept.length}
+            {earlier.omitted > 0 && ` (${earlier.omitted} older left out)`}
+          </summary>
+          <p>
+            With what you and the editor said, so it doesn't repeat itself. Private notes, and notes you never
+            asked about, stay out.
+          </p>
+          <ol>
+            {earlier.kept.map(({ id, open }) => (
+              <li key={id}>
+                {open ? "" : "Resolved · "}
+                {editor.notes().find((n) => n.id === id)?.body}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+      {compare && Array.isArray(previous) && (
+        <details>
+          <summary>Earlier version to send · {previous.length} passages</summary>
+          <ol>
+            {previous.map((text, i) => (
+              <li key={i}>{text}</li>
+            ))}
+          </ol>
+        </details>
+      )}
       {typeof preview === "string" ? (
         <p role="alert">{preview}</p>
       ) : (
@@ -127,15 +234,16 @@ export function ReviewForm({
         </>
       )}
       <p>
-        <b>OpenAI · {modelName}</b> via your local Pi CLI (Codex). Starting a review sends the previewed text,
-        brief, focus and question to OpenAI. A second call checks proposed notes. Up to six comments, no
-        edits. Usage may count against your plan.
+        <b>OpenAI · {modelName}</b> via your local Pi CLI (Codex). Starting a review sends what is listed
+        above, your focus and question to OpenAI, usually in up to{" "}
+        {(focus.length ? 2 : 0) + (following || compare ? 2 : 0)} calls: each reading has a second call that
+        checks it. Up to six new notes, no edits. Usage may count against your plan.
       </p>
       <footer>
         <button type="button" onClick={close}>
           Cancel
         </button>
-        <button className={s.solid} type="submit" disabled={typeof preview === "string" || !focus.length}>
+        <button className={s.solid} type="submit" disabled={!ready}>
           Start review
         </button>
       </footer>
@@ -147,11 +255,13 @@ export function useReview(
   editor: RefObject<Editor | null>,
   review: Reviewer | undefined,
   reveal: (id: number) => void,
+  overview: (version: string) => void,
 ) {
   const active = useRef<AbortController | null>(null);
   const source = useRef<ReviewStart["snapshot"] | null>(null);
   const [pending, setPending] = useState(false),
-    [message, setMessage] = useState("");
+    [message, setMessage] = useState(""),
+    [version, setVersion] = useState("");
   useEffect(
     () => () => {
       active.current?.abort();
@@ -188,6 +298,7 @@ export function useReview(
     source.current = snapshot;
     setPending(true);
     setMessage("");
+    setVersion("");
     try {
       const result = await review(request, control.signal);
       if (control.signal.aborted || editor.current !== target) return;
@@ -220,24 +331,49 @@ export function useReview(
         });
       }
       const withheld = result.withheld ? ` ${result.withheld} withheld by the editorial check.` : "";
-      if (added.length) {
-        const notes = [...existing, ...added];
+      const judged = new Map(result.followUps.map((f) => [f.note, f]));
+      const at = Date.now();
+      const followed = existing.map((n) => {
+        const f = judged.get(n.id);
+        // Still open about the very same words adds nothing to the thread.
+        if (!f || n.closed || (f.verdict === "same" && f.about === lastSeen(n))) return n;
+        const { verdict, comment: text, about } = f;
+        const removed = n.detached ? { removed: true } : {};
+        return {
+          ...n,
+          replies: [...n.replies, { by: "editor" as const, text, at, about, verdict, ...removed }],
+        };
+      });
+      if (added.length || followed.some((n, i) => n !== existing[i])) {
+        const notes = [...followed, ...added];
         if (JSON.stringify({ ...target.snapshot(), notes }).length > 2 * 1024 * 1024) {
           setMessage("Not enough space to save these notes. No notes added.");
           return;
         }
         target.setNotes(notes);
-        reveal(added[0].id);
+        const first = added[0] ?? followed.find((n, i) => n !== existing[i]);
+        if (first) reveal(first.id);
       }
-      setMessage(
-        (added.length
-          ? `${added.length} review ${added.length === 1 ? "note" : "notes"} added.`
-          : result.notes.length
-            ? "These notes are already attached."
+      const tally = (Object.keys(verdicts) as Verdict[]).flatMap((v) => {
+        const n = result.followUps.filter((f) => f.verdict === v).length;
+        return n ? [`${n} ${verdicts[v].toLowerCase()}`] : [];
+      });
+      const fresh = added.length
+        ? `${added.length} review ${added.length === 1 ? "note" : "notes"} added.`
+        : result.notes.length
+          ? "These notes are already attached."
+          : !request.focus.length
+            ? ""
             : result.withheld
               ? "No new notes."
-              : "Review complete. No issues flagged.") + withheld,
+              : tally.length || result.overall
+                ? "No new issues flagged."
+                : "Review complete. No issues flagged.";
+      setMessage(
+        [tally.length ? `Your open notes: ${tally.join(", ")}.` : "", fresh].filter(Boolean).join(" ") +
+          withheld,
       );
+      if (result.overall) setVersion(result.version);
     } catch {
       if (!control.signal.aborted) setMessage("Review interrupted. No new notes added.");
     } finally {
@@ -251,7 +387,8 @@ export function useReview(
   const banner =
     pending || message ? (
       <div className={s.reviewStatus} role="status">
-        <span>{pending ? "Reviewing with GPT-6 Luna… Editing will stop this review." : message}</span>
+        <span>{pending ? "Reading with GPT-6 Luna… Editing will stop this review." : message}</span>
+        {!pending && version && <button onClick={() => overview(version)}>Read the overview</button>}
         <button onClick={pending ? stop : () => setMessage("")}>{pending ? "Stop review" : "Dismiss"}</button>
       </div>
     ) : null;

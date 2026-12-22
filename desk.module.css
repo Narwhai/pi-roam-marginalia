@@ -717,3 +717,99 @@
   color: var(--muted);
   font-size: 13px;
 }
+
+.revised {
+  padding: 7px 9px;
+  background: #eef3ee;
+  border-radius: 6px;
+}
+[data-verdict] {
+  font-weight: 650;
+}
+.desk [data-verdict="settled"],
+.overall [data-tone="yes"],
+.overall [data-tone="kept"] {
+  color: #216053;
+}
+.desk [data-verdict="better"],
+.desk [data-verdict="same"],
+.overall [data-tone="mixed"],
+.overall [data-tone="unclear"] {
+  color: #7a5a17;
+}
+.desk [data-verdict="worse"],
+.overall [data-tone="no"],
+.overall [data-tone="shifted"] {
+  color: #a33b22;
+}
+.review .since {
+  grid-template-columns: 1fr;
+}
+.desk .since select {
+  flex: 1;
+  min-width: 0;
+  font:
+    500 13px system-ui,
+    sans-serif;
+  color: var(--ink);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px;
+}
+.since p {
+  margin: 0;
+}
+.sheet:has(.history) {
+  width: min(820px, 94%);
+}
+.history ul {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0;
+  max-height: 210px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.history li + li {
+  border-top: 1px solid var(--line);
+}
+.desk .history li button {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 14px;
+  border-radius: 0;
+  text-align: left;
+  white-space: normal;
+}
+.desk .history li button[aria-pressed="true"] {
+  background: #dfeee7;
+  color: var(--green);
+}
+.history small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.history h3 {
+  font-size: 14px;
+  margin: 18px 0 6px;
+}
+.history pre {
+  font:
+    15px/1.6 Georgia,
+    serif;
+  margin: 0;
+  max-height: 40vh;
+}
+.sheet .overall p {
+  color: var(--ink);
+  font-size: 14px;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.overall b {
+  margin-right: 14px;
+}

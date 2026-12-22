@@ -1,4 +1,5 @@
 import type { Rich } from "./markdown.ts";
+import type { FollowUp, Overall } from "./revision.ts";
 
 export const focusAreas = [
   "Grammar & mechanics",
@@ -12,11 +13,36 @@ export const modelName = "GPT-6 Luna";
 export type Range = { from: number; to: number };
 export type Anchor = Range & { original: string };
 export type Finding = { passage: number; comment: string };
-export type ReviewRequest = { range: Range | null; passages: string[]; focus: string[]; question: string };
-export type ReviewResult = { error: string; notes: Finding[]; withheld: number };
+export type ReviewRequest = {
+  range: Range | null;
+  passages: string[];
+  /** Areas to look for new issues in; none to only follow up. */
+  focus: string[];
+  question: string;
+  /** Judge the open notes again. */
+  followUp: boolean;
+  /** An earlier version to compare the whole with. */
+  compare: string | null;
+};
+export type ReviewResult = {
+  error: string;
+  notes: Finding[];
+  followUps: FollowUp[];
+  overall: Overall | null;
+  withheld: number;
+  /** The stored copy of the text this review read. */
+  version: string;
+};
 export type Reviewer = (request: ReviewRequest, signal: AbortSignal) => Promise<ReviewResult>;
 export const staleReview = "This manuscript changed. Start a new review of the current version.";
-export const failure = (error: string): ReviewResult => ({ error, notes: [], withheld: 0 });
+export const failure = (error: string): ReviewResult => ({
+  error,
+  notes: [],
+  followUps: [],
+  overall: null,
+  withheld: 0,
+  version: "",
+});
 
 // Wordgard counts UTF-16 text units, one unit per break and two delimiters per non-root plot.
 // Preserve the original offsets even in repeated sentences, nested lists and marked text.

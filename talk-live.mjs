@@ -86,8 +86,8 @@ for (const [name, text, index, body, replies, original] of cases) {
   const raw = [];
   const r = await respond(
     threadInput(doc, { ...a, original: original ?? a.original, body, review: {}, replies }, undefined),
-    async (policy, input) => {
-      const out = await luna(homedir(), AbortSignal.timeout(80000), policy, input);
+    async (policy, input, careful) => {
+      const out = await luna(homedir(), AbortSignal.timeout(80000), policy, input, careful);
       raw.push(out);
       return out;
     },

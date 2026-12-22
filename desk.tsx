@@ -8,7 +8,10 @@ import {
   type Talk,
   type Unsent,
 } from "./conversation-ui.tsx";
-import type { Discuss } from "./conversation.ts";
+import type { Discuss, Recheck } from "./conversation.ts";
+import { History, type Past } from "./history-ui.tsx";
+import { messagesOf } from "./conversation.ts";
+import { verdicts } from "./revision.ts";
 import { ReviewForm, useReview } from "./review-ui.tsx";
 import type { Reviewer } from "./review.ts";
 import { Toolbar, ShortcutGuide } from "./toolbar.tsx";
@@ -128,6 +131,10 @@ function Card({
     counts.private && `${counts.private} private`,
   ].filter(Boolean);
   const changed = current !== note.original;
+  // The editor's last verdict, while it is still about the text as it stands.
+  const judged = messagesOf(note.replies).findLast((m) => m.by === "editor");
+  const verdict =
+    judged?.verdict && (note.detached ? judged.removed : judged.about === current) && judged.verdict;
   return (
     <article
       className={s.card}
@@ -138,7 +145,9 @@ function Card({
     >
       <button className={s.label} onClick={focus}>
         {note.label}
-        <small>{note.detached ? "Detached" : changed ? "Edited" : ""}</small>
+        <small data-verdict={verdict || undefined}>
+          {verdict ? verdicts[verdict] : note.detached ? "Detached" : changed ? "Edited" : ""}
+        </small>
       </button>
       <p>{note.body}</p>
       {active && (
@@ -207,7 +216,15 @@ export function Desk({
   library,
 }: {
   storage: Storage;
-  library?: { header: React.ReactNode; status: string; review: Reviewer; discuss: Discuss; title: string };
+  library?: {
+    header: React.ReactNode;
+    status: string;
+    title: string;
+    review: Reviewer;
+    discuss: Discuss;
+    recheck: Recheck;
+    past: Past;
+  };
 }) {
   const [draft, load] = useState(() => restore(storage));
   const holder = useRef<HTMLDivElement>(null),
@@ -217,7 +234,8 @@ export function Desk({
   const [active, activate] = useState<number | null>(null),
     [closed, archive] = useState(false),
     [hidden, hide] = useState(false);
-  const [modal, open] = useState<"export" | "note" | "keys" | "review" | "brief" | null>(null),
+  const [modal, open] = useState<"export" | "note" | "keys" | "review" | "brief" | "history" | null>(null),
+    [version, openVersion] = useState<string | null>(null),
     [error, warn] = useState(""),
     [saved, save] = useState(true);
   const [anchor, select] = useState({ from: 0, to: 0, original: "" });
@@ -304,12 +322,20 @@ export function Desk({
       card?.scrollIntoView({ block: "nearest" });
     });
   };
-  const review = useReview(editor, library?.review, (id) => {
-    archive(false);
-    hide(false);
-    choose(id);
-  });
-  const talk = useTalk(editor, library?.discuss, review.pending);
+  const review = useReview(
+    editor,
+    library?.review,
+    (id) => {
+      archive(false);
+      hide(false);
+      choose(id);
+    },
+    (version) => {
+      openVersion(version);
+      open("history");
+    },
+  );
+  const talk = useTalk(editor, library?.discuss, library?.recheck, review.pending);
   const replace = (note: Note) => doc?.setNotes(notes.map((n) => (n.id === note.id ? note : n)));
   const swap = (next: Draft) => {
     if (
@@ -375,6 +401,15 @@ export function Desk({
             <button disabled={!doc || review.pending} onClick={() => open("brief")}>
               Brief
             </button>
+            <button
+              disabled={!doc || review.pending}
+              onClick={() => {
+                openVersion(null);
+                open("history");
+              }}
+            >
+              History
+            </button>
             <button disabled={!doc || talk?.busy} className={s.solid} onClick={() => open("review")}>
               Review
             </button>
@@ -403,12 +438,18 @@ export function Desk({
         <Sheet title="Review manuscript" close={() => open(null)}>
           <ReviewForm
             editor={doc}
+            past={library.past}
             close={() => open(null)}
             start={(initial) => {
               open(null);
               void review.start(initial);
             }}
           />
+        </Sheet>
+      )}
+      {modal === "history" && doc && library && (
+        <Sheet title="History" close={() => open(null)}>
+          <History past={library.past} editor={doc} first={version} />
         </Sheet>
       )}
       {modal === "brief" && doc && (

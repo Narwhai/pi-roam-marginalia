@@ -58,7 +58,7 @@ try {
 const fs=require('node:fs');
 const input=JSON.parse(fs.readFileSync(0,'utf8'));
 fs.appendFileSync(${JSON.stringify(log)},JSON.stringify(input)+'\\n');
-let reply=input.comments ? input.comments.map(()=>input.question!=='veto') : [{passage:1,comment:'Review fixture: check agreement.'}];
+let reply=input.proposed ? (input.question==='veto' ? ['check agreement'] : []) : [{passage:1,comment:'Review fixture: check agreement.'}];
 if(input.question==='empty')reply=[];
 if(input.question==='invalid')reply=[{passage:888,comment:'Wrong anchor'}];
 const msg={role:'assistant',provider:'openai-codex',model:'gpt-6-luna',stopReason:'stop',content:[{type:'text',text:JSON.stringify(reply)}]};
@@ -116,6 +116,8 @@ setTimeout(()=>console.log(JSON.stringify({type:'message_end',message:msg})),inp
     async function begin(q) {
       await click("Review");
       await p.getByLabel("Entire manuscript").check();
+      await p.getByLabel(/^Follow up on/).uncheck();
+      await p.getByLabel("Compare with").selectOption({ label: "Nothing" });
       await p.getByPlaceholder("Audience, intent, or a specific question…").fill(q);
       await click("Start review");
     }

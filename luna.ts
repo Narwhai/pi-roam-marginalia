@@ -14,6 +14,8 @@ export function extractAnswer(output: string): string {
     if (event.type === "tool_execution_start") throw Error("Unexpected tool");
     if (event.type !== "message_end" || event.message?.role !== "assistant") continue;
     const msg = event.message;
+    // The CLI tries again by itself after a dropped connection: only the attempt that finished is an answer.
+    if (msg.stopReason === "error") continue;
     if (
       answer !== undefined ||
       msg.model !== model ||
@@ -31,7 +33,13 @@ export function extractAnswer(output: string): string {
   if (!answer) throw Error("No answer");
   return answer;
 }
-export async function luna(home: string, signal: AbortSignal, policy: string, input: string) {
+export async function luna(
+  home: string,
+  signal: AbortSignal,
+  policy: string,
+  input: string,
+  careful = false,
+) {
   signal.throwIfAborted();
   const exe = join(home, ".local", "bin", "pi");
   const cwd = await mkdtemp(join(tmpdir(), "marginalia-review-"));
@@ -52,7 +60,7 @@ export async function luna(home: string, signal: AbortSignal, policy: string, in
       "--model",
       model,
       "--thinking",
-      "low",
+      careful ? "medium" : "low",
       "--mode",
       "json",
       "--print",
@@ -64,7 +72,7 @@ export async function luna(home: string, signal: AbortSignal, policy: string, in
       const proc = execFile(
         exe,
         args,
-        { cwd, signal, maxBuffer: 8 * 1024 * 1024, encoding: "utf8", timeout: 45000, killSignal: "SIGKILL" },
+        { cwd, signal, maxBuffer: 8 * 1024 * 1024, encoding: "utf8", timeout: 70000, killSignal: "SIGKILL" },
         (error, stdout) => (error ? reject(Error("Model unavailable")) : resolve(stdout)),
       );
       proc.stdin?.on("error", () => {

@@ -3,6 +3,7 @@ import { type Held, plugin, useAction, useHost, slotOf, usePageSlot } from "@ear
 import { useState, useRef, useEffect } from "react";
 import { type Entry, Library, type Manuscript } from "./contract.ts";
 import { noReply } from "./conversation.ts";
+import type { Version } from "./revision.ts";
 import { failure, staleReview } from "./review.ts";
 import { Autosave } from "./autosave.ts";
 import { Desk, Sheet } from "./desk.tsx";
@@ -427,6 +428,42 @@ export function LibraryApp({ held, access, rows }: Props) {
                 );
                 if (r.kind === "failed") return noReply("Connection interrupted. Try again.");
                 return r.value;
+              },
+              recheck: async (request, signal) => {
+                const fail = (why: string) => ({ ...noReply(why), verdict: "" as const });
+                if (stale || conflict) return fail("This manuscript changed elsewhere. Reload it first.");
+                if (!(await opened.flush())) return fail("Your revision isn't saved yet, so it wasn't sent.");
+                signal.throwIfAborted();
+                const { id } = opened.entry;
+                const r = await action.overlap((ctx) =>
+                  access.recheck({ id, ...request }, withAbortSignal(signal, ctx)),
+                );
+                if (r.kind === "failed") return fail("Connection interrupted. Try again.");
+                return r.value;
+              },
+              past: {
+                list: async (): Promise<Version[]> => {
+                  const r = await action.overlap((ctx) => access.versions({ id: active.id }, ctx));
+                  if (r.kind === "failed") throw Error(r.error);
+                  return r.value;
+                },
+                read: async (version) => {
+                  const r = await action.overlap((ctx) => access.version({ id: active.id, version }, ctx));
+                  if (r.kind === "failed") throw Error(r.error);
+                  if (r.value === null) throw Error("This version is no longer here.");
+                  return r.value;
+                },
+                keep: async () => {
+                  if (stale || conflict || !(await opened.flush()))
+                    throw Error("Save your manuscript first, or reload the newer copy.");
+                  const { id, revision } = opened.entry;
+                  const r = await action.overlap((ctx) => access.keep({ id, revision }, ctx));
+                  if (r.kind === "failed") throw Error(r.error);
+                  if (!r.value) throw Error("The manuscript changed meanwhile. Try again.");
+                  return r.value;
+                },
+                copy: (body, name) =>
+                  void run(() => create(`${active.title} (${name})`.slice(0, 160), active.collection, body)),
               },
             }}
           />

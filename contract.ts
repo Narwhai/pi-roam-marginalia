@@ -5,11 +5,13 @@ import {
   EpochMs,
   int,
   listOf,
+  lit,
   method,
   nullable,
   obj,
   str,
   type Static,
+  union,
 } from "@earendil-works/pi-roam/v1";
 import { marginalia } from "./plugin.ts";
 
@@ -55,14 +57,47 @@ const ReviewInput = obj({
   passages: arr(str({ max: 24000 }), { max: 400 }),
   focus: arr(str({ max: 40 }), { max: 6 }),
   question: str({ max: 600 }),
+  followUp: bool(),
+  compare: nullable(Id),
+});
+const verdict = union([lit("settled"), lit("better"), lit("same"), lit("worse")]);
+const OverallView = obj({
+  improved: union([lit("yes"), lit("mixed"), lit("no")]),
+  intention: union([lit("kept"), lit("shifted"), lit("unclear")]),
+  text: str({ max: 1500 }),
 });
 const ReviewOutput = obj({
   error: str(),
   notes: arr(obj({ passage: int({ min: 1 }), comment: str({ max: 700 }) })),
+  followUps: arr(obj({ note: int({ min: 1 }), verdict, comment: str({ max: 700 }), about: str() })),
+  overall: nullable(OverallView),
+  version: str(),
   withheld: int({ min: 0 }),
 });
 const DiscussInput = obj({ id: Id, note: int({ min: 1 }), question: str({ min: 1, max: 1500 }) });
 const DiscussOutput = obj({ error: str(), reply: str({ max: 1200 }), about: str() });
+const RecheckOutput = obj({
+  error: str(),
+  reply: str({ max: 1200 }),
+  about: str(),
+  verdict: union([verdict, lit("")]),
+});
+/** What a review added, and what it said of the whole. */
+export const VersionReview = obj({
+  scope: union([lit("all"), lit("selection")]),
+  notes: int({ min: 0 }),
+  followUps: int({ min: 0 }),
+  comparedWith: str(),
+  overall: nullable(OverallView),
+});
+/** An unchanging copy of a manuscript: made by each review, or by the writer. */
+export const VersionView = obj({
+  version: Id,
+  at: EpochMs,
+  kind: union([lit("review"), lit("saved"), lit("import")]),
+  words: int({ min: 0 }),
+  review: nullable(VersionReview),
+});
 // Only the signed-in person's own shelf. No agent tick, prompt or worker tools.
 export const Library = marginalia.thing("library", {
   version: 1,
@@ -72,6 +107,10 @@ export const Library = marginalia.thing("library", {
   methods: {
     review: method(ReviewInput, ReviewOutput),
     discuss: method(DiscussInput, DiscussOutput),
+    recheck: method(obj({ id: Id, note: int({ min: 1 }) }), RecheckOutput),
+    versions: method(obj({ id: Id }), arr(VersionView)),
+    version: method(obj({ id: Id, version: Id }), nullable(Body)),
+    keep: method(obj({ id: Id, revision }), nullable(VersionView)),
     create: method(obj(createFields), Entry),
     open: method(obj({ id: Id }), nullable(Manuscript)),
     save: method(obj(saveFields), nullable(Entry)),
@@ -82,7 +121,19 @@ export const Library = marginalia.thing("library", {
       label: messages.message("write"),
       for: "people",
       atLeast: editor,
-      gives: ["entries", "open", "create", "save", "edit", "review", "discuss"],
+      gives: [
+        "entries",
+        "open",
+        "create",
+        "save",
+        "edit",
+        "review",
+        "discuss",
+        "recheck",
+        "versions",
+        "version",
+        "keep",
+      ],
     },
   },
 });

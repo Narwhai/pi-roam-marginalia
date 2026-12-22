@@ -4,10 +4,10 @@ A personal writing library for Pi Roam. Open **Switch app → Marginalia** (`rom
 
 ## On-demand editorial review
 
-**Review** opens a dialog; nothing is sent to a model until **Start review**. Select some text first for a targeted review, or choose the entire manuscript. Pick the focus areas, optionally describe your intention or ask a question, and expand **Preview text to send** to check the scope. The first release reviews up to 24,000 characters / 400 passages per request. The English sentence splitter uses original Wordgard positions. The writing brief is included. Frontmatter, link destinations, existing notes and replies aren't. Code blocks, literal/unsupported blocks and paragraphs containing inline code are skipped. Visible prose and your question may still contain private information.
+**Review** opens a dialog; nothing is sent to a model until **Start review**. Select some text first for a targeted review, or choose the entire manuscript. Pick the focus areas, optionally describe your intention or ask a question, and expand **Preview text to send** to check the scope. The first release reviews up to 24,000 characters / 400 passages per request. The English sentence splitter uses original Wordgard positions. The writing brief is included. Frontmatter, link destinations, private notes aren't. Code blocks, literal/unsupported blocks and paragraphs containing inline code are skipped. Visible prose and your question may still contain private information.
 
 - For Pi owners only: uses the local `~/.local/bin/pi` CLI on the Pi server and its `openai-codex/gpt-6-luna` sign-in, **not** a Pi Roam chat session. Check readiness with `pi auth check --provider openai-codex --model gpt-6-luna`. The adapter starts in an empty temporary directory, with no tools, MCP, context files, extensions, skills or saved session. `--offline` disables startup network checks; the actual requests go to OpenAI, subject to account usage limits and provider policies.
-- The model gets numbered passages, focus and question. If there are proposed comments, a second fresh request to the same model receives the same input plus proposed comments and can only approve or reject each one. The server checks format and passage IDs and drops unapproved output. This reduces risk but model judgments may be wrong. The reviewer can explain mechanical corrections, not write or choose expressions for you. There is no auto-apply. Technical feedback isn't external fact-checking.
+- The model gets numbered passages, focus and question. If there are proposed comments, a second fresh request lists any wording they supply for the manuscript; a comment is withheld unless that wording is already the writer's. The server checks format and passage IDs and drops unapproved output. This reduces risk but model judgments may be wrong. The reviewer can explain mechanical corrections, not write or choose expressions for you. There is no auto-apply. Technical feedback isn't external fact-checking.
 - Up to six approved notes appear in the margin. They save with the manuscript, never in exported Markdown. Editing, changing manuscripts or **Stop review** discards pending feedback. Cancellation cannot retract text already sent. Changes from another tab are protected by revision checks. There is no background re-review.
 
 ## Writing brief
@@ -22,7 +22,19 @@ Open any note, the editor's or your own. It has two branches: **Conversation** w
 - **Private notes** are listed apart from the conversation and never sent. Every reply written before v0.4 is private.
 - You can keep writing while the editor answers. An answer about wording that has since changed is marked. **Stop**, an error, a withheld answer or a restart leaves the question in place with **Try again**; nothing is re-sent on its own.
 - One review or question runs at a time. Resolve a note to end its conversation; reopen it to continue.
-- Reviews do not read existing threads yet, and the editor does not compare whole revisions.
+- Reviews read these threads, so the editor doesn't raise a settled point again.
+
+## Revising
+
+- **Check my revision** appears in a note once its passage differs from the wording the editor last spoke about. The editor compares the two and answers in the thread with a verdict: *Settled*, *Better*, *Still open* or *New problem*. It never resolves a note; that stays yours.
+- **Review** can follow up on up to 20 open notes at once and compare the whole manuscript with an earlier version. The overview says whether it reads better and whether the intention survived, judged against the brief, and what the earlier version did better. Uncheck every focus to follow up without looking for new issues. A note still open about unchanged words is counted but adds nothing to its thread.
+- A review reads the editor's notes and those you have asked about, open and resolved, up to 40 notes and about 24,000 characters. Notes you never asked about and private notes are not sent. The dialog lists everything that is.
+- Finding issues and judging the revision are separate requests, each followed by a check: usually up to four calls. If either cannot be read, nothing is added.
+
+## History
+
+- Each finished review stores the text and brief it read, with what it said. **Save this version** stores one without a review. An imported file is the first version. They are kept in two tables on Pi, per person and manuscript, and are never changed or deleted by the app, nor exported.
+- History shows the words changed since any version. **Open as a new manuscript** copies a version, without notes, and leaves the current one alone.
 
 
 ## Library
@@ -53,4 +65,4 @@ An unmodified document returns the original source. On edits the exporter reuses
 
 `npm run test:reviews` runs the disposable end-to-end review suite with a fake CLI. `node review-pi-test.mjs --live-synthetic` explicitly opts into real model use on a synthetic fixture (up to two calls; run only with permission).
 
-`node --experimental-strip-types talk-live.mjs --live-synthetic [case…]` checks the conversation policy against the real model on synthetic threads (two calls per case; run only with permission).
+`node --experimental-strip-types talk-live.mjs --live-synthetic [case…]` checks the conversation policy against the real model on synthetic threads (two calls per case; run only with permission). `revision-live.mjs` does the same for judging revisions.
