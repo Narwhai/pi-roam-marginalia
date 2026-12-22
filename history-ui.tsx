@@ -1,5 +1,6 @@
 import { diffWordsWithSpace } from "diff";
 import { useEffect, useMemo, useState } from "react";
+import { money } from "./engine.ts";
 import type { Editor } from "./editor.ts";
 import {
   docOf,
@@ -128,6 +129,8 @@ export function History({ past, editor, first }: { past: Past; editor: Editor; f
                     {v.review &&
                       ` · ${v.review.scope === "selection" ? "selection · " : ""}${counted(v.review.notes, "new note")}`}
                     {!!v.review?.followUps && ` · ${v.review.followUps} followed up`}
+                    {v.review?.model && ` · ${v.review.model}`}
+                    {v.review?.cost !== undefined && ` · ${money(v.review.cost)}`}
                   </small>
                 </button>
               </li>

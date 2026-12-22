@@ -4,6 +4,7 @@ import { history } from "wordgard/history";
 import * as schema from "wordgard/schema";
 import type { ChangeSet } from "wordgard/doc";
 import type { Brief, Reply } from "./conversation.ts";
+import { standing } from "./revision.ts";
 import { parse, exportFile, type Rich } from "./markdown.ts";
 
 export const sample = `# In praise of getting lost
@@ -105,7 +106,11 @@ const decorations = Decoration.Range.source.of((state) =>
       .sort((a, b) => a.from - b.from)) {
       add(
         Decoration.Range.wrapper("span", {
-          attributes: { "data-thread": String(n.id), "data-kind": n.label },
+          attributes: {
+            "data-thread": String(n.id),
+            "data-kind": n.label,
+            "data-standing": standing(n, state.doc.textContent(n)) ?? "",
+          },
         }),
         n.from,
         n.to,

@@ -50,19 +50,21 @@ try {
     copyFileSync(f, join(root, f));
   cpSync("node_modules", join(root, "node_modules"), { recursive: true });
   const fake = join(dir, "mock"),
-    code = readFileSync(join(root, "luna.ts"), "utf8");
+    code = readFileSync(join(root, "model-cli.ts"), "utf8");
   const mock = code.replace(/const exe\s*=\s*join\(home,[^;]+;/, `const exe=${JSON.stringify(fake)};`);
   assert.notEqual(mock, code);
-  writeFileSync(join(root, "luna.ts"), mock);
+  writeFileSync(join(root, "model-cli.ts"), mock);
   writeFileSync(
     fake,
     `#!/usr/bin/env node
 const fs=require('node:fs');
+const arg=(name)=>process.argv[process.argv.indexOf(name)+1];
+if(process.argv.includes('--list-models')){console.log('provider model context\\nopenai-codex gpt-6-luna 272K\\nopencode-go deepseek-v4.1-flash 1M');process.exit()}
 const input=JSON.parse(fs.readFileSync(0,'utf8'));
 fs.appendFileSync(${JSON.stringify(log)},JSON.stringify(input)+'\\n');
 const last=input.conversation?.at(-1)?.text ?? '';
 const reply=input.proposed ? (last==='veto' ? ['Answer to'] : []) : input.passages ? [] : {reply:'Answer to: '+last};
-const msg={role:'assistant',provider:'openai-codex',model:'gpt-6-luna',stopReason:'stop',content:[{type:'text',text:JSON.stringify(reply)}]};
+const msg={role:'assistant',provider:arg('--provider'),model:arg('--model'),stopReason:'stop',usage:{input:1000,output:50,cacheRead:200,cacheWrite:0,cost:{total:0.002}},content:[{type:'text',text:JSON.stringify(reply)}]};
 setTimeout(()=>console.log(JSON.stringify({type:'message_end',message:msg})),last.startsWith('slow')?1500:0);`,
     { mode: 0o700 },
   );
@@ -142,6 +144,10 @@ setTimeout(()=>console.log(JSON.stringify({type:'message_end',message:msg})),las
   await wg.locator("[data-thread]").first().click();
   await card.getByText("No answer yet.").waitFor();
   await called(7);
+  // The stopped question still counts, as a call that reported nothing.
+  await click("Model & usage");
+  await p.getByText("1 stopped or failed call reported no usage", { exact: false }).waitFor();
+  await click("Close");
   await click("Try again");
   // Writing continues while the editor answers.
   await called(8);

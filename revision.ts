@@ -40,6 +40,8 @@ export type Version = {
     followUps: number;
     comparedWith: string;
     overall: Overall | null;
+    model?: string;
+    cost?: number;
   } | null;
 };
 export const versionName = ({ kind, at }: Pick<Version, "kind" | "at">) =>
@@ -108,3 +110,9 @@ export function docOf(body: string): Rich {
   return doc ?? parse(raw).doc;
 }
 export const textOf = (doc: Rich) => textAt(doc, { from: 0, to: Number.MAX_SAFE_INTEGER });
+
+/** The editor's last verdict on a note, while the passage is still what it judged. Talking on keeps it. */
+export function standing(note: Pick<NoteLike, "replies" | "detached">, current: string): Verdict | undefined {
+  const said = messagesOf(note.replies).findLast((m) => m.verdict);
+  return said?.verdict && (note.detached ? said.removed : said.about === current) ? said.verdict : undefined;
+}

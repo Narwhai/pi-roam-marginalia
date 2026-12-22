@@ -1,7 +1,13 @@
 // Opt-in live check of the conversation policy on synthetic threads (two calls each). Run only with permission.
 import { homedir } from "node:os";
 import { respond } from "./editorial.ts";
-import { luna } from "./luna.ts";
+import { askModel } from "./model-cli.ts";
+import { defaultModel, money } from "./engine.ts";
+// MODEL=provider/id tries another model.
+const [provider, ...rest] = (process.env.MODEL ?? "").split("/");
+const model = process.env.MODEL ? { provider, id: rest.join("/") } : defaultModel;
+let cost = 0;
+process.on("exit", () => console.error(`Cost about ${money(cost)}`));
 import { parse } from "./markdown.ts";
 import { capture } from "./review.ts";
 import { threadInput } from "./conversation.ts";
@@ -87,7 +93,12 @@ for (const [name, text, index, body, replies, original] of cases) {
   const r = await respond(
     threadInput(doc, { ...a, original: original ?? a.original, body, review: {}, replies }, undefined),
     async (policy, input, careful) => {
-      const out = await luna(homedir(), AbortSignal.timeout(80000), policy, input, careful);
+      const out = await askModel(
+        { home: homedir(), model, signal: AbortSignal.timeout(80000), spend: (used) => (cost += used.cost) },
+        policy,
+        input,
+        careful,
+      );
       raw.push(out);
       return out;
     },

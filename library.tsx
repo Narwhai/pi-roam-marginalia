@@ -1,4 +1,4 @@
-import { bool, str, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import { bool, type EpochMs, str, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { type Held, plugin, useAction, useHost, slotOf, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { useState, useRef, useEffect } from "react";
 import { type Entry, Library, type Manuscript } from "./contract.ts";
@@ -6,6 +6,8 @@ import { noReply } from "./conversation.ts";
 import type { Version } from "./revision.ts";
 import { failure, staleReview } from "./review.ts";
 import { Autosave } from "./autosave.ts";
+import { defaultModel, type Model, type Usage } from "./engine.ts";
+import { EnginePanel, type Engine } from "./engine-ui.tsx";
 import { Desk, Sheet } from "./desk.tsx";
 import s from "./library.module.css";
 
@@ -57,6 +59,25 @@ export function LibraryApp({ held, access, rows }: Props) {
     lock = useRef(false),
     input = useRef<HTMLInputElement>(null);
   const active = opened?.entry;
+  const [engineOpen, showEngine] = useState(false);
+  const [engine, setEngine] = useState<Omit<Engine, "choose">>({ model: defaultModel });
+  useEffect(() => {
+    void action
+      .overlap((ctx) => access.engine({}, ctx))
+      .then((r) =>
+        setEngine(
+          r.kind === "failed"
+            ? { model: defaultModel, models: [], error: r.error }
+            : { model: r.value.model, models: r.value.models, error: r.value.error || undefined },
+        ),
+      );
+  }, []);
+  const choose = async (model: Model) => {
+    setEngine((now) => ({ ...now, model, error: undefined }));
+    const r = await action.overlap((ctx) => access.choose(model, ctx));
+    if (r.kind === "failed" || !r.value)
+      setEngine((now) => ({ ...now, error: "This choice could not be saved: it lasts until you reload." }));
+  };
   const lastId = slotOf(host, last);
   const archived = rows.filter((e) => e.archived).length;
   const conflict = opened?.state === "Conflict";
@@ -349,7 +370,7 @@ export function LibraryApp({ held, access, rows }: Props) {
         </div>
         <div className={s.bottom}>
           {importButton}
-          <span>Personal library</span>
+          <button onClick={() => showEngine(true)}>Model & usage</button>
         </div>
       </nav>
       <main className={s.main} inert={busy}>
@@ -441,6 +462,7 @@ export function LibraryApp({ held, access, rows }: Props) {
                 if (r.kind === "failed") return fail("Connection interrupted. Try again.");
                 return r.value;
               },
+              engine: { ...engine, choose: (model) => void choose(model) },
               past: {
                 list: async (): Promise<Version[]> => {
                   const r = await action.overlap((ctx) => access.versions({ id: active.id }, ctx));
@@ -488,6 +510,21 @@ export function LibraryApp({ held, access, rows }: Props) {
           </div>
         )}
       </main>
+      {engineOpen && (
+        <div className={`${s.modal} ${s.engine}`}>
+          <Sheet title="Model & usage" close={() => showEngine(false)}>
+            <EnginePanel
+              engine={{ ...engine, choose: (model) => void choose(model) }}
+              read={async (since): Promise<Usage> => {
+                const r = await action.overlap((ctx) => access.usage({ since: since as EpochMs }, ctx));
+                if (r.kind === "failed") throw Error(r.error);
+                return r.value;
+              }}
+              titleOf={(id) => rows.find((e) => e.id === id)?.title ?? "Another manuscript"}
+            />
+          </Sheet>
+        </div>
+      )}
       {form && (
         <div className={s.modal}>
           <Sheet

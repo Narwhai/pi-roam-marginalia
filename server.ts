@@ -1,6 +1,7 @@
 import {
   and,
   arr,
+  BACKGROUND_CONTEXT,
   callerKeyOf,
   type Ctx,
   bool,
@@ -13,6 +14,7 @@ import {
   invalid,
   method,
   nullable,
+  num,
   obj,
   PersonId,
   type PiRoamPrincipal,
@@ -26,6 +28,8 @@ import { OwnerAccess, ServerRuntime, thingServer } from "@earendil-works/pi-roam
 import { marginalia } from "./plugin.ts";
 import {
   createFields,
+  modelFields,
+  useFields,
   editFields,
   saveFields,
   Entry,
@@ -33,6 +37,8 @@ import {
   Library,
   Manuscript,
   messages,
+  ModelRef,
+  UseView,
   VersionReview,
   VersionView,
 } from "./contract.ts";
@@ -40,7 +46,18 @@ import {
 import { type Complete, evaluate, recheck, respond } from "./editorial.ts";
 import { cleanBrief, noReply, type RecheckResult, threadInput, unanswered } from "./conversation.ts";
 import { docOf, earlierNotes, importedVersion, textOf, type Version } from "./revision.ts";
-import { luna } from "./luna.ts";
+import { askModel, listModels, ModelError } from "./model-cli.ts";
+import {
+  type Activity,
+  addSpent,
+  defaultModel,
+  keyOf,
+  type Model,
+  modelName,
+  nothingSpent,
+  type Spent,
+  type Use,
+} from "./engine.ts";
 import { capture, failure, staleReview } from "./review.ts";
 
 const Book = marginalia.table("manuscripts", {
@@ -69,6 +86,31 @@ const VersionTexts = marginalia.table("version-texts", {
   columns: { person: PersonId, id: str(), version: str(), body: str() },
   key: ["person", "id", "version"],
 });
+/** The model a person picked last. */
+const Choices = marginalia.table("choices", {
+  version: 1,
+  columns: { person: PersonId, provider: str(), model: str() },
+  key: ["person"],
+});
+/** One row per review, question or check: what its calls used. Never the text. */
+const Uses = marginalia.table("uses", {
+  version: 1,
+  columns: {
+    person: PersonId,
+    use: str(),
+    at: EpochMs,
+    kind: str(),
+    manuscript: str(),
+    provider: str(),
+    model: str(),
+    calls: int(),
+    unfinished: int(),
+    input: int(),
+    output: int(),
+    cost: num(),
+  },
+  key: ["person", "use"],
+});
 const Store = marginalia.local("store", {
   version: 1,
   params: {},
@@ -81,6 +123,13 @@ const Store = marginalia.local("store", {
     keep: method(
       obj({ person: PersonId, id: Id, body: str(), about: nullable(VersionReview), kind: str() }),
       VersionView,
+    ),
+    choice: method(obj({ person: PersonId }), nullable(ModelRef)),
+    choose: method(obj({ person: PersonId, ...modelFields })),
+    spend: method(obj({ person: PersonId, ...useFields })),
+    usage: method(
+      obj({ person: PersonId, since: EpochMs }),
+      obj({ totals: arr(UseView), recent: arr(UseView) }),
     ),
     versions: method(obj({ person: PersonId, id: Id }), arr(VersionView)),
     version: method(obj({ person: PersonId, id: Id, version: Id }), nullable(str())),
@@ -110,7 +159,9 @@ export default defineFacet((host) => {
   host.serve(Store, (_, self) => {
     const books = self.table(Book),
       versions = self.table(Versions),
-      texts = self.table(VersionTexts);
+      texts = self.table(VersionTexts),
+      choices = self.table(Choices),
+      uses = self.table(Uses);
     return {
       entries: self.queries(
         books,
@@ -170,6 +221,46 @@ export default defineFacet((host) => {
           tx.put(texts, { person, id, version, body: JSON.stringify({ name, raw, doc, brief, notes: [] }) });
           return { version, at, ...about };
         }, ctx),
+      choice: ({ person }, ctx) =>
+        self.tx(async (tx) => {
+          const row = await tx.get(choices, { person });
+          return row ? { provider: row.provider, id: row.model } : null;
+        }, ctx),
+      choose: ({ person, provider, id }, ctx) =>
+        self.tx(async (tx) => {
+          tx.put(choices, { person, provider, model: id });
+          return null;
+        }, ctx),
+      spend: ({ person, id, actions: _one, ...used }, ctx) =>
+        self.tx(async (tx) => {
+          tx.put(uses, { person, use: uuidv7(), model: id, ...used });
+          return null;
+        }, ctx),
+      usage: ({ person, since }, ctx) =>
+        self.tx(async (tx) => {
+          const totals = new Map<string, Use>();
+          const recent: Use[] = [];
+          for await (const { person: _person, use: _use, model, ...row } of tx.rows(
+            uses,
+            query(Uses)
+              .where((r) => eq(r.person, person))
+              .orderBy((r) => r.use, "desc"),
+          )) {
+            if (row.at < since) break;
+            const use: Use = { ...row, id: model, kind: row.kind as Activity, actions: 1 };
+            if (recent.length < 20) recent.push(use);
+            const key = JSON.stringify([use.provider, use.id, use.manuscript, use.kind]);
+            const sum = totals.get(key);
+            if (sum) {
+              addSpent(sum, use);
+              sum.actions++;
+            } else totals.set(key, { ...use });
+          }
+          return { totals: [...totals.values()], recent } as {
+            totals: Static<typeof UseView>[];
+            recent: Static<typeof UseView>[];
+          };
+        }, ctx),
       versions: ({ person, id }, ctx) =>
         self.tx(async (tx) => {
           const found: Version[] = [];
@@ -205,6 +296,16 @@ export default defineFacet((host) => {
     };
   });
   const reviewing = new Set<string>();
+  // Signing in or out of a provider shows within a minute.
+  let listed: { at: number; models: Promise<Model[]> } | undefined;
+  const modelsOn = (home: string) => {
+    if (!listed || Date.now() - listed.at > 60000) {
+      const models = listModels(home, AbortSignal.timeout(15000));
+      listed = { at: Date.now(), models };
+      models.catch(() => (listed = undefined));
+    }
+    return listed.models;
+  };
   thingServer(host, Library, {
     implement: ({ caller, self }) => {
       if (caller.kind !== "person") throw forbidden("Personal library");
@@ -220,16 +321,18 @@ export default defineFacet((host) => {
         if (!note || note.closed) return undefined;
         return { note, input: threadInput(docOf(book.body), note, cleanBrief(draft.brief)) };
       };
-      /** One request to the editor at a time, for an owner (it uses their local sign-in), within `ms`. */
+      const isOwner = async (ctx: Ctx<PiRoamPrincipal>) =>
+        await ctx.get(OwnerAccess, { callerKey: callerKeyOf(caller) });
+      /** One request to the editor at a time, for an owner (it uses their local sign-ins), within `ms`. */
       async function withEditor<T>(
         ctx: Ctx<PiRoamPrincipal>,
-        ms: number,
+        { model, kind, manuscript, ms }: { model: Model; kind: Activity; manuscript: string; ms: number },
         fail: (why: string) => T,
-        work: (complete: Complete, signal: AbortSignal) => Promise<T>,
+        work: (complete: Complete, signal: AbortSignal, spent: Spent) => Promise<T>,
       ): Promise<T> {
-        const access = await ctx.get(OwnerAccess, { callerKey: callerKeyOf(caller) });
+        const access = await isOwner(ctx);
         if (!access.owner.value)
-          return fail("Only a Pi owner can ask the editor using the local Codex account.");
+          return fail("Only a Pi owner can ask the editor, as it uses the owner's sign-ins.");
         if (reviewing.has(person)) return fail("The editor is still busy. Try again in a moment.");
         reviewing.add(person);
         const stop = new AbortController();
@@ -238,99 +341,153 @@ export default defineFacet((host) => {
           AbortSignal.timeout(ms),
           ...(ctx.abortSignal ? [ctx.abortSignal] : []),
         ]);
+        const spent = nothingSpent();
+        const running = new Set<Promise<unknown>>();
         try {
-          const result = await work((policy, input, careful) => {
-            if (!access.owner.value) throw Error("No longer an owner");
-            return luna(runtime.value.home, signal, policy, input, careful);
-          }, signal);
+          const known = await modelsOn(runtime.value.home);
+          if (!known.some((m) => keyOf(m) === keyOf(model)))
+            return fail(`Your Pi CLI is not signed in for ${modelName(model.id)}. Choose another model.`);
+          const result = await work(
+            (policy, input, careful) => {
+              if (!access.owner.value) throw Error("No longer an owner");
+              const { home } = runtime.value;
+              const spend = (used: Spent) => void addSpent(spent, used);
+              const call = askModel({ home, model, signal, spend }, policy, input, careful);
+              const done = call.catch(() => {}).finally(() => running.delete(done));
+              running.add(done);
+              return call;
+            },
+            signal,
+            spent,
+          );
           signal.throwIfAborted();
           return result;
-        } catch {
+        } catch (e) {
           return fail(
             signal.aborted
               ? "The editor took too long or was stopped. Nothing was added."
-              : "The editor is unavailable. Check your local Pi CLI and Codex sign-in, then try again.",
+              : e instanceof ModelError
+                ? `${modelName(model.id)} gave no answer: ${e.message}`
+                : `${modelName(model.id)} is unavailable. Check your local Pi CLI and its sign-in, then try again.`,
           );
         } finally {
           // One of two parallel readings may still run when the other failed.
           stop.abort();
+          await Promise.all(running);
           reviewing.delete(person);
+          // Counted also when the person stopped it: their own call is over by then.
+          if (spent.calls)
+            await store
+              .spend(
+                { person, ...model, kind, manuscript, at: epochNow(), actions: 1, ...spent },
+                BACKGROUND_CONTEXT,
+              )
+              .catch((e: unknown) => console.error("marginalia: usage not recorded", e));
         }
       }
       return {
-        review: ({ id, revision, range, passages, focus, question, followUp, compare }, ctx) =>
-          withEditor(ctx, 150000, failure, async (complete, signal) => {
-            const current = async () => {
-              const book = await store.open({ person, id }, ctx);
-              return book && !book.entry.archived && book.entry.revision === revision ? book : undefined;
-            };
-            const book = await current();
-            if (!book) return failure(staleReview);
-            const draft = JSON.parse(book.body),
-              doc = docOf(book.body);
-            const texts = capture(doc, range).anchors.map((a) => a.original);
-            if (texts.length !== passages.length || texts.some((t, i) => t !== passages[i]))
-              return failure(staleReview);
-            let previous: string[] | undefined;
-            if (compare !== null) {
-              const body = range ? null : await store.version({ person, id, version: compare }, ctx);
-              if (!body) return failure("That earlier version is not available for this review.");
-              try {
-                previous = capture(docOf(body), null).anchors.map((a) => a.original);
-              } catch {
-                return failure("That earlier version is too long, or has no prose to compare with.");
-              }
-            }
-            let superseded = false;
-            const result = await evaluate(
-              { range, passages: texts, focus, question, followUp, compare },
-              async (policy, input, careful) => {
-                // Recheck before every call: a second tab can supersede the snapshot during generation.
-                signal.throwIfAborted();
-                if (!(await current())) {
-                  superseded = true;
-                  return "";
+        review: ({ model, id, revision, range, passages, focus, question, followUp, compare }, ctx) =>
+          withEditor(
+            ctx,
+            { model, kind: "review", manuscript: id, ms: 240000 },
+            failure,
+            async (complete, signal, spent) => {
+              const current = async () => {
+                const book = await store.open({ person, id }, ctx);
+                return book && !book.entry.archived && book.entry.revision === revision ? book : undefined;
+              };
+              const book = await current();
+              if (!book) return failure(staleReview);
+              const draft = JSON.parse(book.body),
+                doc = docOf(book.body);
+              const texts = capture(doc, range).anchors.map((a) => a.original);
+              if (texts.length !== passages.length || texts.some((t, i) => t !== passages[i]))
+                return failure(staleReview);
+              let previous: string[] | undefined;
+              if (compare !== null) {
+                const body = range ? null : await store.version({ person, id, version: compare }, ctx);
+                if (!body) return failure("That earlier version is not available for this review.");
+                try {
+                  previous = capture(docOf(body), null).anchors.map((a) => a.original);
+                } catch {
+                  return failure("That earlier version is too long, or has no prose to compare with.");
                 }
-                return complete(policy, input, careful);
-              },
-              { brief: cleanBrief(draft.brief), earlier: earlierNotes(doc, draft.notes, range), previous },
-            );
-            if (superseded) return failure(staleReview);
-            signal.throwIfAborted();
-            if (!(await current())) return failure(staleReview);
-            if (result.error) return result;
-            const { version } = await store.keep(
-              {
-                person,
-                id,
-                body: book.body,
-                kind: "review",
-                about: {
-                  scope: range ? "selection" : "all",
-                  notes: result.notes.length,
-                  followUps: result.followUps.length,
-                  comparedWith: compare ?? "",
-                  overall: result.overall,
+              }
+              let superseded = false;
+              const result = await evaluate(
+                { range, passages: texts, focus, question, followUp, compare },
+                async (policy, input, careful) => {
+                  // Recheck before every call: a second tab can supersede the snapshot during generation.
+                  signal.throwIfAborted();
+                  if (!(await current())) {
+                    superseded = true;
+                    return "";
+                  }
+                  return complete(policy, input, careful);
                 },
-              },
-              ctx,
-            );
-            return { ...result, version };
-          }),
+                { brief: cleanBrief(draft.brief), earlier: earlierNotes(doc, draft.notes, range), previous },
+              );
+              if (superseded) return failure(staleReview);
+              signal.throwIfAborted();
+              if (!(await current())) return failure(staleReview);
+              if (result.error) return result;
+              const { version } = await store.keep(
+                {
+                  person,
+                  id,
+                  body: book.body,
+                  kind: "review",
+                  about: {
+                    scope: range ? "selection" : "all",
+                    notes: result.notes.length,
+                    followUps: result.followUps.length,
+                    comparedWith: compare ?? "",
+                    overall: result.overall,
+                    model: modelName(model.id),
+                    cost: spent.cost,
+                  },
+                },
+                ctx,
+              );
+              return { ...result, version, cost: spent.cost };
+            },
+          ),
         // Built from the saved manuscript: the page names a note and its question, never the text to send.
-        discuss: ({ id, note: noteId, question }, ctx) =>
-          withEditor(ctx, 120000, noReply, async (complete) => {
+        discuss: ({ model, id, note: noteId, question }, ctx) =>
+          withEditor(ctx, { model, kind: "reply", manuscript: id, ms: 200000 }, noReply, async (complete) => {
             const thread = await threadOf(id, noteId, ctx);
             if (!thread || unanswered(thread.note.replies) !== question) return noReply(threadChanged);
             return respond(thread.input, complete);
           }),
-        recheck: ({ id, note: noteId }, ctx) => {
+        recheck: ({ model, id, note: noteId }, ctx) => {
           const fail = (why: string) => ({ ...noReply(why), verdict: "" as const });
-          return withEditor<RecheckResult>(ctx, 120000, fail, async (complete) => {
-            const thread = await threadOf(id, noteId, ctx);
-            return thread ? recheck(thread.input, complete) : fail(threadChanged);
-          });
+          return withEditor<RecheckResult>(
+            ctx,
+            { model, kind: "check", manuscript: id, ms: 200000 },
+            fail,
+            async (complete) => {
+              const thread = await threadOf(id, noteId, ctx);
+              return thread ? recheck(thread.input, complete) : fail(threadChanged);
+            },
+          );
         },
+        engine: async (_, ctx) => {
+          const model = (await store.choice({ person }, ctx)) ?? defaultModel;
+          if (!(await isOwner(ctx)).owner.value)
+            return { model, models: [], error: "Only a Pi owner can ask the editor." };
+          try {
+            return { model, models: await modelsOn(runtime.value.home), error: "" };
+          } catch {
+            return { model, models: [], error: "The local Pi CLI could not list its models." };
+          }
+        },
+        choose: async (model, ctx) => {
+          if (!(await isOwner(ctx)).owner.value) return false;
+          if (!(await modelsOn(runtime.value.home)).some((m) => keyOf(m) === keyOf(model))) return false;
+          await store.choose({ person, ...model }, ctx);
+          return true;
+        },
+        usage: ({ since }, ctx) => store.usage({ person, since }, ctx),
         versions: ({ id }, ctx) => store.versions({ person, id }, ctx),
         version: ({ id, version }, ctx) => store.version({ person, id, version }, ctx),
         keep: async ({ id, revision }, ctx) => {

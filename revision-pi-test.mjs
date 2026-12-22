@@ -44,22 +44,25 @@ try {
     copyFileSync(f, join(root, f));
   cpSync("node_modules", join(root, "node_modules"), { recursive: true });
   const fake = join(dir, "mock"),
-    code = readFileSync(join(root, "luna.ts"), "utf8");
+    code = readFileSync(join(root, "model-cli.ts"), "utf8");
   const mock = code.replace(/const exe\s*=\s*join\(home,[^;]+;/, `const exe=${JSON.stringify(fake)};`);
   assert.notEqual(mock, code);
-  writeFileSync(join(root, "luna.ts"), mock);
+  writeFileSync(join(root, "model-cli.ts"), mock);
   writeFileSync(
     fake,
     `#!/usr/bin/env node
 const fs=require('node:fs');
+const arg=(name)=>process.argv[process.argv.indexOf(name)+1];
+if(process.argv.includes('--list-models')){console.log('provider model context\\nopenai-codex gpt-6-luna 272K\\nopencode-go deepseek-v4.1-flash 1M');process.exit()}
 const input=JSON.parse(fs.readFileSync(0,'utf8'));
 fs.appendFileSync(${JSON.stringify(log)},JSON.stringify(input)+'\\n');
 let reply;
 if(input.proposed) reply=[];
 else if(input.openNotes) reply={notes:input.openNotes.map((n)=>n.passageUnchanged?{id:n.id,verdict:'same',comment:'Nothing moved.'}:{id:n.id,verdict:'better',comment:'Narrower, one step left.'}),overall:input.previous?{improved:'yes',intention:'kept',text:'The claim now fits its evidence.'}:null};
 else if(input.passages) reply=input.earlierNotes?[]:[{passage:1,comment:'Who is everyone?'},{passage:2,comment:'Abrupt?'}];
+else if(input.conversation.at(-1)?.from==='writer') reply={reply:'Answered by '+arg('--model')};
 else reply={verdict:'settled',reply:'That answers it.'};
-const msg={role:'assistant',provider:'openai-codex',model:'gpt-6-luna',stopReason:'stop',content:[{type:'text',text:JSON.stringify(reply)}]};
+const msg={role:'assistant',provider:arg('--provider'),model:arg('--model'),stopReason:'stop',usage:{input:1000,output:50,cacheRead:200,cacheWrite:0,cost:{total:0.002}},content:[{type:'text',text:JSON.stringify(reply)}]};
 console.log(JSON.stringify({type:'message_end',message:msg}));`,
     { mode: 0o700 },
   );
@@ -105,6 +108,8 @@ console.log(JSON.stringify({type:'message_end',message:msg}));`,
   await click("Check my revision");
   await card.getByText("That answers it.").waitFor();
   await card.locator("small[data-verdict=settled]").waitFor();
+  await p.locator('article[data-standing="settled"]').waitFor();
+  await wg.locator('[data-standing="settled"]').waitFor();
   assert.equal(await button("Check my revision").count(), 0);
   const check = calls()[2];
   assert.equal(check.passageWhenNoted, "Everyone likes it.");
@@ -182,6 +187,34 @@ console.log(JSON.stringify({type:'message_end',message:msg}));`,
   await click("Close");
   await p.locator('[data-card] [data-verdict="better"]').first().waitFor();
   console.log("Restart and narrow layout OK");
+  await p.setViewportSize({ width: 1320, height: 900 });
+
+  // Usage counts every action, a stopped one too, and another model takes over everywhere.
+  await click("Model & usage");
+  await dialog.locator("[data-total]").getByText("3 requests", { exact: false }).waitFor();
+  await dialog.getByText("$0.014", { exact: true }).first().waitFor();
+  await dialog.getByRole("row", { name: /^Reviews 2× .* \$0\.010$/ }).waitFor();
+  await dialog.getByLabel("Model").selectOption({ label: "deepseek-v4.1-flash" });
+  await p.screenshot({ path: "/tmp/engine-panel.png" });
+  await click("Close");
+  await p.reload();
+  await button("Draft").waitFor();
+  await wg.locator("[data-thread]").first().click();
+  await card.getByText("DeepSeek V4.1 Flash at OpenCode Go", { exact: false }).waitFor();
+  await p.getByLabel("Message to the editor").fill("Now?");
+  await click("Ask editor");
+  await card.locator('[data-by="editor"]').getByText("Answered by deepseek-v4.1-flash").waitFor();
+  await saved();
+  await click("Review");
+  await dialog.getByText("DeepSeek V4.1 Flash at OpenCode Go").waitFor();
+  await p.screenshot({ path: "/tmp/engine-dialog.png" });
+  await click("Start review");
+  await status.getByText("Cost about $0.006", { exact: false }).waitFor();
+  await click("Model & usage");
+  await dialog.getByRole("row", { name: /^DeepSeek V4\.1 Flash · OpenCode Go 2× / }).waitFor();
+  await dialog.getByRole("row", { name: /^Conversations 1× / }).waitFor();
+  await click("Close");
+  console.log("Model choice, disclosure and usage OK");
   assert.deepEqual(errors, []);
 } catch (e) {
   console.log((await p.locator("body").innerText()).slice(0, 1500), calls().length, errors);

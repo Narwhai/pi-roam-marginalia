@@ -8,7 +8,9 @@ import {
   lit,
   method,
   nullable,
+  num,
   obj,
+  opt,
   str,
   type Static,
   union,
@@ -50,7 +52,29 @@ export const editFields = {
   favourite: bool(),
   archived: bool(),
 };
+/** A model as the Pi CLI names it. Each request names the one the page showed, never a saved choice. */
+export const modelFields = { provider: str({ min: 1, max: 80 }), id: str({ min: 1, max: 160 }) };
+export const ModelRef = obj(modelFields);
+const spent = {
+  calls: int({ min: 0 }),
+  unfinished: int({ min: 0 }),
+  input: int({ min: 0 }),
+  output: int({ min: 0 }),
+  cost: num(),
+};
+/** What requests to a model used, added up over `actions` of one kind on one manuscript. */
+export const useFields = {
+  provider: str(),
+  id: str(),
+  kind: union([lit("review"), lit("reply"), lit("check")]),
+  manuscript: str(),
+  at: EpochMs,
+  actions: int({ min: 0 }),
+  ...spent,
+};
+export const UseView = obj(useFields);
 const ReviewInput = obj({
+  model: ModelRef,
   id: Id,
   revision,
   range: nullable(obj({ from: int({ min: 0 }), to: int({ min: 1 }) })),
@@ -73,8 +97,14 @@ const ReviewOutput = obj({
   overall: nullable(OverallView),
   version: str(),
   withheld: int({ min: 0 }),
+  cost: num(),
 });
-const DiscussInput = obj({ id: Id, note: int({ min: 1 }), question: str({ min: 1, max: 1500 }) });
+const DiscussInput = obj({
+  model: ModelRef,
+  id: Id,
+  note: int({ min: 1 }),
+  question: str({ min: 1, max: 1500 }),
+});
 const DiscussOutput = obj({ error: str(), reply: str({ max: 1200 }), about: str() });
 const RecheckOutput = obj({
   error: str(),
@@ -89,6 +119,9 @@ export const VersionReview = obj({
   followUps: int({ min: 0 }),
   comparedWith: str(),
   overall: nullable(OverallView),
+  /** Not known for reviews before v0.6. */
+  model: opt(str()),
+  cost: opt(num()),
 });
 /** An unchanging copy of a manuscript: made by each review, or by the writer. */
 export const VersionView = obj({
@@ -107,7 +140,10 @@ export const Library = marginalia.thing("library", {
   methods: {
     review: method(ReviewInput, ReviewOutput),
     discuss: method(DiscussInput, DiscussOutput),
-    recheck: method(obj({ id: Id, note: int({ min: 1 }) }), RecheckOutput),
+    recheck: method(obj({ model: ModelRef, id: Id, note: int({ min: 1 }) }), RecheckOutput),
+    engine: method(obj({}), obj({ model: ModelRef, models: arr(ModelRef), error: str() })),
+    choose: method(ModelRef, bool()),
+    usage: method(obj({ since: EpochMs }), obj({ totals: arr(UseView), recent: arr(UseView) })),
     versions: method(obj({ id: Id }), arr(VersionView)),
     version: method(obj({ id: Id, version: Id }), nullable(Body)),
     keep: method(obj({ id: Id, revision }), nullable(VersionView)),
@@ -130,6 +166,9 @@ export const Library = marginalia.thing("library", {
         "review",
         "discuss",
         "recheck",
+        "engine",
+        "choose",
+        "usage",
         "versions",
         "version",
         "keep",

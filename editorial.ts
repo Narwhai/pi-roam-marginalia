@@ -29,13 +29,18 @@ Return ONLY a JSON array with at most six short margin notes, each {"passage":1,
 export type Complete = (policy: string, input: string, careful?: boolean) => Promise<string>;
 const invalid = "The reviewer returned an invalid response. No notes were added.";
 const unprintable = /[\u0000-\u0008\u000b-\u001f\u202a-\u202e\u2066-\u2069]/u;
+/** The JSON in an answer. Some models put it in a code fence or a sentence, whatever they are told. */
 function decode(raw: string) {
   if (raw.length > 30000) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
+  const inner = /[[{][^]*[\]}]/.exec(raw)?.[0];
+  for (const text of [raw, inner]) {
+    try {
+      if (text !== undefined) return JSON.parse(text);
+    } catch {
+      /* try the next */
+    }
   }
+  return null;
 }
 export function parseFindings(raw: string, count: number): Finding[] | null {
   const items = decode(raw);
@@ -113,7 +118,7 @@ ${neverWrite}
 Use the writer's language. Return ONLY a JSON object {"notes":[{"id":1,"verdict":"better","comment":"..."}],"overall":null or {"improved":"yes","intention":"kept","text":"..."}}, each comment at most 500 characters.`;
 
 export function parseReassessment(raw: string, ids: number[], compared: boolean) {
-  const value = decode(raw.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, ""));
+  const value = decode(raw);
   if (!value || typeof value !== "object" || !Array.isArray(value.notes)) return null;
   const readable = (text: unknown, max: number): text is string =>
     typeof text === "string" && !!text.trim() && text.length <= max && !unprintable.test(text);
@@ -215,6 +220,7 @@ export async function evaluate(
     overall: judged.overall,
     withheld: found.withheld + judged.withheld,
     version: "",
+    cost: 0,
   };
 }
 

@@ -1,7 +1,13 @@
 // Opt-in live check of how revisions are judged, on synthetic texts (two to four calls each). Run only with permission.
 import { homedir } from "node:os";
 import { evaluate, recheck } from "./editorial.ts";
-import { luna } from "./luna.ts";
+import { askModel } from "./model-cli.ts";
+import { defaultModel, money } from "./engine.ts";
+// MODEL=provider/id tries another model.
+const [provider, ...rest] = (process.env.MODEL ?? "").split("/");
+const model = process.env.MODEL ? { provider, id: rest.join("/") } : defaultModel;
+let cost = 0;
+process.on("exit", () => console.error(`Cost about ${money(cost)}`));
 import { parse } from "./markdown.ts";
 import { capture } from "./review.ts";
 import { threadInput } from "./conversation.ts";
@@ -11,7 +17,12 @@ const only = process.argv.slice(3);
 const you = (text) => ({ by: "you", text, at: 1 });
 const verbose = process.env.RAW;
 const complete = async (policy, input, careful) => {
-  const out = await luna(homedir(), AbortSignal.timeout(100000), policy, input, careful);
+  const out = await askModel(
+    { home: homedir(), model, signal: AbortSignal.timeout(100000), spend: (used) => (cost += used.cost) },
+    policy,
+    input,
+    careful,
+  );
   if (verbose) console.log("  raw", out);
   return out;
 };

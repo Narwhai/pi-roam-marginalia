@@ -7,6 +7,7 @@ export const paperCSS = `
 :host wg-content :is(ol,ul){padding-left:1.5em;list-style:revert}:host wg-content li p{margin-bottom:.3em}:host wg-content strong{font-weight:700}:host wg-content em{font-style:italic}:host wg-content a{color:var(--green);text-decoration:underline}:host wg-content pre,:host wg-content code{font:14px/1.6 ui-monospace,monospace;background:#f0efe9;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere}:host wg-content pre{padding:15px}
 :host blockquote{border-left:2px solid #cdd6cd;padding:0 0 0 14px;margin:1em 0;color:#61665e}
 :host [data-kind]{--accent:#946125;--wash:#f9e9bf}:host [data-kind=Voice]{--accent:#34725b;--wash:#daeade}:host [data-kind=Flow]{--accent:#725691;--wash:#ede5f6}
+:host [data-standing=settled]{--accent:#2c7a59;--wash:#cdebd8}
 :host [data-thread]{background:var(--wash);box-shadow:inset 0 -1px color-mix(in srgb,var(--accent) 55%,transparent);border-radius:2px;cursor:pointer}:host [data-thread]:hover{box-shadow:inset 0 -2px var(--accent)}
 :host {user-select:text;-webkit-user-select:text} :host([data-hidden=true]) [data-thread]{background:none;box-shadow:none;cursor:text}
 @media(max-width:820px){:host wg-content{font-size:18px}}`;

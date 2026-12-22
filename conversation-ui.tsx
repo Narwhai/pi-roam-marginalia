@@ -12,6 +12,7 @@ import {
   type Reply,
 } from "./conversation.ts";
 import { lastSeen, verdicts } from "./revision.ts";
+import { modelName, providerName, type Model } from "./engine.ts";
 import type { Editor, Note } from "./editor.ts";
 import s from "./desk.module.css";
 
@@ -83,6 +84,7 @@ export function BriefSummary({ brief }: { brief: Brief | undefined }) {
 }
 
 export type Talk = {
+  model: Model;
   /** The note whose question is being answered. */
   pending: number | null;
   /** Another request is running, so a new one has to wait. */
@@ -97,13 +99,14 @@ export function useTalk(
   editor: RefObject<Editor | null>,
   discuss: Discuss | undefined,
   recheck: Recheck | undefined,
+  model: Model | undefined,
   reviewing: boolean,
 ): Talk | undefined {
   const active = useRef<AbortController | null>(null);
   const [pending, setPending] = useState<number | null>(null);
   const [problem, setProblem] = useState<Talk["problem"]>(null);
   useEffect(() => () => active.current?.abort(), []);
-  if (!discuss || !recheck) return undefined;
+  if (!discuss || !recheck || !model) return undefined;
   const append = (id: number, message: Message) => {
     const doc = editor.current;
     if (!doc) return;
@@ -120,7 +123,7 @@ export function useTalk(
     setProblem(null);
     if (question) append(note.id, { by: "you", text: question, at: Date.now() });
     try {
-      const result = await discuss!({ note: note.id, question: text }, control.signal);
+      const result = await discuss!({ model: model!, note: note.id, question: text }, control.signal);
       if (control.signal.aborted || editor.current !== target) return;
       // The writer may keep typing meanwhile. The thread must still be waiting for this very answer.
       const now = target.notes().find((n) => n.id === note.id);
@@ -145,7 +148,10 @@ export function useTalk(
     setPending(note.id);
     setProblem(null);
     try {
-      const { error, reply, about, verdict } = await recheck!({ note: note.id }, control.signal);
+      const { error, reply, about, verdict } = await recheck!(
+        { model: model!, note: note.id },
+        control.signal,
+      );
       if (control.signal.aborted || editor.current !== target) return;
       if (error || !verdict) setProblem({ note: note.id, text: error });
       else
@@ -167,6 +173,7 @@ export function useTalk(
     }
   }
   return {
+    model,
     pending,
     busy: pending !== null || reviewing,
     problem,
@@ -243,7 +250,12 @@ export function Branches({
           : branch === "talk" && (
               <p key={i} className={s.reply} data-by={msg.by}>
                 <b>{msg.by === "you" ? "You" : "Editor"}</b> ·{" "}
-                {msg.verdict && <b data-verdict={msg.verdict}>{verdicts[msg.verdict]}</b>} {msg.text}
+                {msg.verdict && (
+                  <>
+                    <b data-verdict={msg.verdict}>{verdicts[msg.verdict]}</b>{" "}
+                  </>
+                )}
+                {msg.text}
                 {msg.about !== undefined && current !== msg.about && (
                   <small>About an earlier version of this passage</small>
                 )}
@@ -307,7 +319,7 @@ export function Branches({
           </div>
           <small>
             {branch === "talk"
-              ? "Asking or checking sends this note, its passage, nearby text, your brief and this conversation to OpenAI."
+              ? `Asking or checking sends this note, its passage, nearby text, your brief and this conversation to ${modelName(talk.model.id)} at ${providerName(talk.model.provider)}.`
               : "Only for you. Never sent to the editor or exported."}
           </small>
         </div>

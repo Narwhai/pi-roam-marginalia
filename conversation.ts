@@ -1,3 +1,4 @@
+import type { Model } from "./engine.ts";
 import type { Rich } from "./markdown.ts";
 import { capture, type Range } from "./review.ts";
 import { lastSeen, type Verdict } from "./revision.ts";
@@ -27,10 +28,13 @@ const threadLimit = 12000;
 export type Thread = { body: string; review?: unknown; original: string; detached?: boolean } & Range & {
     replies: Reply[];
   };
-export type DiscussRequest = { note: number; question: string };
+export type DiscussRequest = { model: Model; note: number; question: string };
 export type DiscussResult = { error: string; reply: string; about: string };
 export type RecheckResult = DiscussResult & { verdict: Verdict | "" };
-export type Recheck = (request: { note: number }, signal: AbortSignal) => Promise<RecheckResult>;
+export type Recheck = (
+  request: { model: Model; note: number },
+  signal: AbortSignal,
+) => Promise<RecheckResult>;
 export type Discuss = (request: DiscussRequest, signal: AbortSignal) => Promise<DiscussResult>;
 export const noReply = (error: string): DiscussResult => ({ error, reply: "", about: "" });
 

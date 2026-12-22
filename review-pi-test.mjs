@@ -46,7 +46,7 @@ try {
     copyFileSync(f, join(root, f));
   cpSync(join(process.cwd(), "node_modules"), join(root, "node_modules"), { recursive: true });
   if (!live) {
-    const path = join(root, "luna.ts"),
+    const path = join(root, "model-cli.ts"),
       code = readFileSync(path, "utf8");
     const fake = join(dir, "mock");
     const mock = code.replace(/const exe\s*=\s*join\(home,[^;]+;/, `const exe=${JSON.stringify(fake)};`);
@@ -56,12 +56,14 @@ try {
       fake,
       `#!/usr/bin/env node
 const fs=require('node:fs');
+const arg=(name)=>process.argv[process.argv.indexOf(name)+1];
+if(process.argv.includes('--list-models')){console.log('provider model context\\nopenai-codex gpt-6-luna 272K\\nopencode-go deepseek-v4.1-flash 1M');process.exit()}
 const input=JSON.parse(fs.readFileSync(0,'utf8'));
 fs.appendFileSync(${JSON.stringify(log)},JSON.stringify(input)+'\\n');
 let reply=input.proposed ? (input.question==='veto' ? ['check agreement'] : []) : [{passage:1,comment:'Review fixture: check agreement.'}];
 if(input.question==='empty')reply=[];
 if(input.question==='invalid')reply=[{passage:888,comment:'Wrong anchor'}];
-const msg={role:'assistant',provider:'openai-codex',model:'gpt-6-luna',stopReason:'stop',content:[{type:'text',text:JSON.stringify(reply)}]};
+const msg={role:'assistant',provider:arg('--provider'),model:arg('--model'),stopReason:'stop',usage:{input:1000,output:50,cacheRead:200,cacheWrite:0,cost:{total:0.002}},content:[{type:'text',text:JSON.stringify(reply)}]};
 setTimeout(()=>console.log(JSON.stringify({type:'message_end',message:msg})),input.question==='slow'?1500:0);`,
       { mode: 0o700 },
     );

@@ -10,8 +10,8 @@ import {
 } from "./conversation-ui.tsx";
 import type { Discuss, Recheck } from "./conversation.ts";
 import { History, type Past } from "./history-ui.tsx";
-import { messagesOf } from "./conversation.ts";
-import { verdicts } from "./revision.ts";
+import { standing, verdicts } from "./revision.ts";
+import type { Engine } from "./engine-ui.tsx";
 import { ReviewForm, useReview } from "./review-ui.tsx";
 import type { Reviewer } from "./review.ts";
 import { Toolbar, ShortcutGuide } from "./toolbar.tsx";
@@ -131,21 +131,20 @@ function Card({
     counts.private && `${counts.private} private`,
   ].filter(Boolean);
   const changed = current !== note.original;
-  // The editor's last verdict, while it is still about the text as it stands.
-  const judged = messagesOf(note.replies).findLast((m) => m.by === "editor");
-  const verdict =
-    judged?.verdict && (note.detached ? judged.removed : judged.about === current) && judged.verdict;
+  const verdict = standing(note, note.detached ? "" : current);
   return (
     <article
       className={s.card}
       data-card={note.id}
       data-kind={note.label}
       data-active={active}
+      data-standing={verdict}
       onClick={focus}
     >
       <button className={s.label} onClick={focus}>
         {note.label}
         <small data-verdict={verdict || undefined}>
+          {verdict === "settled" && "✓ "}
           {verdict ? verdicts[verdict] : note.detached ? "Detached" : changed ? "Edited" : ""}
         </small>
       </button>
@@ -224,6 +223,7 @@ export function Desk({
     discuss: Discuss;
     recheck: Recheck;
     past: Past;
+    engine: Engine;
   };
 }) {
   const [draft, load] = useState(() => restore(storage));
@@ -325,6 +325,7 @@ export function Desk({
   const review = useReview(
     editor,
     library?.review,
+    library?.engine.model,
     (id) => {
       archive(false);
       hide(false);
@@ -335,7 +336,7 @@ export function Desk({
       open("history");
     },
   );
-  const talk = useTalk(editor, library?.discuss, library?.recheck, review.pending);
+  const talk = useTalk(editor, library?.discuss, library?.recheck, library?.engine.model, review.pending);
   const replace = (note: Note) => doc?.setNotes(notes.map((n) => (n.id === note.id ? note : n)));
   const swap = (next: Draft) => {
     if (
@@ -439,6 +440,7 @@ export function Desk({
           <ReviewForm
             editor={doc}
             past={library.past}
+            engine={library.engine}
             close={() => open(null)}
             start={(initial) => {
               open(null);

@@ -3,7 +3,6 @@ import type { Editor, Note } from "./editor.ts";
 import {
   capture,
   focusAreas,
-  modelName,
   staleReview,
   type Range,
   type Reviewer,
@@ -21,17 +20,21 @@ import {
   versionName,
   type Verdict,
 } from "./revision.ts";
+import { modelName, money, providerName, type Model } from "./engine.ts";
+import { ModelPicker, type Engine } from "./engine-ui.tsx";
 import s from "./desk.module.css";
 
 type ReviewStart = { request: ReviewRequest; anchors: Anchor[]; snapshot: Editor["wg"]["state"]["doc"] };
 export function ReviewForm({
   editor,
   past,
+  engine,
   start,
   close,
 }: {
   editor: Editor;
   past: Past;
+  engine: Engine;
   start: (initial: ReviewStart) => void;
   close: () => void;
 }) {
@@ -233,11 +236,16 @@ export function ReviewForm({
           )}
         </>
       )}
+      <div className={s.since}>
+        <ModelPicker engine={engine} />
+      </div>
       <p>
-        <b>OpenAI · {modelName}</b> via your local Pi CLI (Codex). Starting a review sends what is listed
-        above, your focus and question to OpenAI, usually in up to{" "}
-        {(focus.length ? 2 : 0) + (following || compare ? 2 : 0)} calls: each reading has a second call that
-        checks it. Up to six new notes, no edits. Usage may count against your plan.
+        Starting a review sends what is listed above, your focus and question to{" "}
+        <b>
+          {modelName(engine.model.id)} at {providerName(engine.model.provider)}
+        </b>{" "}
+        through your local Pi CLI, usually in up to {(focus.length ? 2 : 0) + (following || compare ? 2 : 0)}{" "}
+        calls: each reading has a second call that checks it. Up to six new notes, no edits.
       </p>
       <footer>
         <button type="button" onClick={close}>
@@ -254,6 +262,7 @@ export function ReviewForm({
 export function useReview(
   editor: RefObject<Editor | null>,
   review: Reviewer | undefined,
+  model: Model | undefined,
   reveal: (id: number) => void,
   overview: (version: string) => void,
 ) {
@@ -288,7 +297,7 @@ export function useReview(
   }, [currentDoc]);
   async function start({ request, snapshot, anchors }: ReviewStart) {
     const target = editor.current;
-    if (!target || !review || active.current) return;
+    if (!target || !review || !model || active.current) return;
     if (target.wg.state.doc !== snapshot) {
       setMessage(staleReview);
       return;
@@ -300,7 +309,7 @@ export function useReview(
     setMessage("");
     setVersion("");
     try {
-      const result = await review(request, control.signal);
+      const result = await review({ ...request, model }, control.signal);
       if (control.signal.aborted || editor.current !== target) return;
       if (snapshot !== target.wg.state.doc) {
         setMessage(staleReview);
@@ -324,8 +333,8 @@ export function useReview(
         added.push({
           ...a,
           id: ++id,
-          label: `Review · ${modelName}`,
-          review: { model: modelName, at: Date.now() },
+          label: `Review · ${modelName(model.id)}`,
+          review: { model: modelName(model.id), at: Date.now() },
           body: comment,
           replies: [],
         });
@@ -371,7 +380,8 @@ export function useReview(
                 : "Review complete. No issues flagged.";
       setMessage(
         [tally.length ? `Your open notes: ${tally.join(", ")}.` : "", fresh].filter(Boolean).join(" ") +
-          withheld,
+          withheld +
+          ` Cost about ${money(result.cost)}.`,
       );
       if (result.overall) setVersion(result.version);
     } catch {
@@ -387,7 +397,11 @@ export function useReview(
   const banner =
     pending || message ? (
       <div className={s.reviewStatus} role="status">
-        <span>{pending ? "Reading with GPT-6 Luna… Editing will stop this review." : message}</span>
+        <span>
+          {pending
+            ? `Reading${model ? ` with ${modelName(model.id)}` : ""}… Editing will stop this review.`
+            : message}
+        </span>
         {!pending && version && <button onClick={() => overview(version)}>Read the overview</button>}
         <button onClick={pending ? stop : () => setMessage("")}>{pending ? "Stop review" : "Dismiss"}</button>
       </div>

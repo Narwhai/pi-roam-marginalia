@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { parse } from "./markdown.ts";
 import { evaluate, parseFindings } from "./editorial.ts";
 import { capture, focusAreas } from "./review.ts";
-import { extractAnswer } from "./luna.ts";
+import { readOutput } from "./model-cli.ts";
+import { addSpent, modelName, money, nothingSpent } from "./engine.ts";
 import { GardState } from "wordgard/state";
 import * as schema from "wordgard/schema";
 const raw = `---
@@ -80,7 +81,7 @@ const simulate = (...scripts) =>
     assert(scripts.length);
     return scripts.shift();
   });
-const nothing = { notes: [], followUps: [], overall: null, withheld: 0, error: "", version: "" };
+const nothing = { notes: [], followUps: [], overall: null, withheld: 0, error: "", version: "", cost: 0 };
 assert.deepEqual(await simulate("[]"), nothing);
 assert.deepEqual(await simulate(JSON.stringify(notes), '["Second"]'), {
   ...nothing,
@@ -90,6 +91,11 @@ assert.deepEqual(await simulate(JSON.stringify(notes), '["Second"]'), {
 assert.equal((await simulate(JSON.stringify(notes), "[]")).notes.length, 2);
 for (const invalid of ["[true]", "[1]", "foo", '["not there"]', '[""]', "{}"])
   assert((await simulate(JSON.stringify(notes), invalid)).error);
+const extractAnswer = (output) => {
+  const { answer } = readOutput(output, { provider: "openai-codex", id: "gpt-6-luna" });
+  if (answer === undefined) throw Error("No answer");
+  return answer;
+};
 const event = {
   type: "message_end",
   message: {
@@ -253,6 +259,13 @@ console.log(
   }));
   const cut = earlierNotes(doc, many, null);
   assert(cut.omitted > 0 && followable(cut).length === 5, "Open notes are kept before resolved ones");
+  const { standing } = await import("./revision.ts");
+  const settled = {
+    replies: [{ ...ed("Good.", "Now."), verdict: "settled" }, you("Sure?"), ed("Yes.", "Now.")],
+  };
+  assert.equal(standing(settled, "Now."), "settled");
+  assert.equal(standing(settled, "Later."), undefined);
+  assert.equal(standing({ ...settled, detached: true }, ""), undefined);
   assert.equal(lastSeen(notes[0]), "The old claim is wide.");
   assert.equal(lastSeen({ original: "a", replies: [ed("x", "b"), you("y")] }), "b");
   assert.equal(textOf(docOf(JSON.stringify({ raw: "One.\n\nTwo." }))), "One.\nTwo.");
@@ -350,4 +363,66 @@ console.log(
     assert.equal((await judge(bad, "[]")).verdict, "");
   assert.equal((await judge('{"verdict":"better","reply":"Try local claim."}', '["local claim"]')).reply, "");
   console.log("Re-review input, verdicts, withheld parts, limits and private notes OK");
+}
+
+// Models and usage: names, sums over attempts, and answers some models wrap.
+{
+  for (const [id, name] of [
+    ["gpt-6-luna", "GPT-6 Luna"],
+    ["gpt-6.1-sol", "GPT-6.1 Sol"],
+    ["claude-opus-4-5", "Claude Opus 4.5"],
+    ["claude-opus-5", "Claude Opus 5"],
+    ["deepseek-v4.1-flash", "DeepSeek V4.1 Flash"],
+    ["moonshot/kimi-k3", "Kimi K3"],
+  ])
+    assert.equal(modelName(id), name);
+  assert.deepEqual([0, 0.00002, 0.0042, 0.25, 3].map(money), [
+    "$0",
+    "under $0.0001",
+    "$0.0042",
+    "$0.250",
+    "$3.00",
+  ]);
+  const luna = { provider: "openai-codex", id: "gpt-6-luna" };
+  const line = (message) =>
+    JSON.stringify({
+      type: "message_end",
+      message: { role: "assistant", provider: luna.provider, model: luna.id, content: [], ...message },
+    });
+  const usage = { input: 10, output: 5, cacheRead: 90, cacheWrite: 1, cost: { total: 0.5 } };
+  const output = [
+    line({ stopReason: "error", errorMessage: "WebSocket error", usage }),
+    line({ stopReason: "stop", content: [{ type: "text", text: "Yes" }], usage }),
+  ].join("\n");
+  assert.deepEqual(readOutput(output, luna), {
+    answer: "Yes",
+    problem: "",
+    spent: { calls: 2, unfinished: 0, input: 202, output: 10, cost: 1 },
+  });
+  assert.equal(
+    readOutput(line({ stopReason: "error", errorMessage: "No credits left" }), luna).problem,
+    "No credits left",
+  );
+  assert.deepEqual(readOutput('{"type":"mess', luna), {
+    answer: undefined,
+    problem: "",
+    spent: nothingSpent(),
+  });
+  assert.equal(
+    readOutput(line({ stopReason: "stop", model: "other", content: [{ type: "text", text: "Yes" }] }), luna)
+      .answer,
+    undefined,
+  );
+  assert.equal(
+    addSpent(nothingSpent(), { calls: 1, unfinished: 1, input: 0, output: 0, cost: 0 }).unfinished,
+    1,
+  );
+  const { parseFindings } = await import("./editorial.ts");
+  const note = [{ passage: 1, comment: "Fine." }];
+  for (const wrapped of [
+    "```json\n" + JSON.stringify(note) + "\n```",
+    "Here you go:\n" + JSON.stringify(note),
+  ])
+    assert.deepEqual(parseFindings(wrapped, 1), note);
+  console.log("Model names, usage sums, failed attempts and wrapped answers OK");
 }

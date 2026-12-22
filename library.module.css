@@ -350,3 +350,71 @@
     display: none;
   }
 }
+
+.engine dialog {
+  width: min(620px, 94%);
+  line-height: 1.5;
+}
+.engine label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.engine select {
+  flex: 1;
+  min-width: 0;
+  font:
+    500 13px system-ui,
+    sans-serif;
+  color: var(--ink);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 8px;
+}
+.engine [data-total] {
+  font-size: 14px;
+}
+.engine [data-total] b {
+  font-size: 24px;
+  color: var(--green);
+  margin-right: 10px;
+}
+.engine table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  margin: 14px 0;
+}
+.engine :is(th, td) {
+  text-align: right;
+  padding: 6px 4px;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.engine th {
+  font-weight: 600;
+  color: var(--muted);
+  border-top: none;
+}
+.engine :is(th, td):first-child {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.engine summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--green);
+}
+.engine ul {
+  padding-left: 18px;
+  max-height: 190px;
+  overflow: auto;
+  font-size: 12px;
+}
+
+.engine p:not([role="alert"]) {
+  color: var(--muted);
+}

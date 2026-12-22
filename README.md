@@ -6,9 +6,15 @@ A personal writing library for Pi Roam. Open **Switch app → Marginalia** (`rom
 
 **Review** opens a dialog; nothing is sent to a model until **Start review**. Select some text first for a targeted review, or choose the entire manuscript. Pick the focus areas, optionally describe your intention or ask a question, and expand **Preview text to send** to check the scope. The first release reviews up to 24,000 characters / 400 passages per request. The English sentence splitter uses original Wordgard positions. The writing brief is included. Frontmatter, link destinations, private notes aren't. Code blocks, literal/unsupported blocks and paragraphs containing inline code are skipped. Visible prose and your question may still contain private information.
 
-- For Pi owners only: uses the local `~/.local/bin/pi` CLI on the Pi server and its `openai-codex/gpt-6-luna` sign-in, **not** a Pi Roam chat session. Check readiness with `pi auth check --provider openai-codex --model gpt-6-luna`. The adapter starts in an empty temporary directory, with no tools, MCP, context files, extensions, skills or saved session. `--offline` disables startup network checks; the actual requests go to OpenAI, subject to account usage limits and provider policies.
+- For Pi owners only: uses the local `~/.local/bin/pi` CLI on the Pi server and its sign-ins, **not** a Pi Roam chat session. Check readiness with `pi auth check --provider <provider> --model <model>`. The adapter starts in an empty temporary directory, with no tools, MCP, context files, extensions, skills or saved session. `--offline` disables startup network checks; the actual requests go to the chosen model's provider, subject to account usage limits and provider policies.
 - The model gets numbered passages, focus and question. If there are proposed comments, a second fresh request lists any wording they supply for the manuscript; a comment is withheld unless that wording is already the writer's. The server checks format and passage IDs and drops unapproved output. This reduces risk but model judgments may be wrong. The reviewer can explain mechanical corrections, not write or choose expressions for you. There is no auto-apply. Technical feedback isn't external fact-checking.
 - Up to six approved notes appear in the margin. They save with the manuscript, never in exported Markdown. Editing, changing manuscripts or **Stop review** discards pending feedback. Cancellation cannot retract text already sent. Changes from another tab are protected by revision checks. There is no background re-review.
+
+## Model and usage
+
+**Model & usage** in the sidebar, and the Review dialog, offer every model the local Pi CLI is signed in for. The choice is kept per person and applies to reviews, questions and checks alike, so text goes to one provider only. The page sends the model it showed with each request. `openai-codex/gpt-6-luna` is the default and the one the rules were tuned on; other models may judge differently or be withheld more often.
+
+Each review, question and check records its model, calls, tokens and the CLI's estimated price at list price, never its text. Failed and stopped ones count too; a stopped call reports no usage. Subscriptions such as Codex or Copilot are not billed per call, so there the price only shows relative use. Counting started with v0.6.
 
 ## Writing brief
 
@@ -26,7 +32,7 @@ Open any note, the editor's or your own. It has two branches: **Conversation** w
 
 ## Revising
 
-- **Check my revision** appears in a note once its passage differs from the wording the editor last spoke about. The editor compares the two and answers in the thread with a verdict: *Settled*, *Better*, *Still open* or *New problem*. It never resolves a note; that stays yours.
+- **Check my revision** appears in a note once its passage differs from the wording the editor last spoke about. The editor compares the two and answers in the thread with a verdict: *Settled*, *Better*, *Still open* or *New problem*. It never resolves a note; that stays yours. A settled note and its passage turn green until the passage changes again.
 - **Review** can follow up on up to 20 open notes at once and compare the whole manuscript with an earlier version. The overview says whether it reads better and whether the intention survived, judged against the brief, and what the earlier version did better. Uncheck every focus to follow up without looking for new issues. A note still open about unchanged words is counted but adds nothing to its thread.
 - A review reads the editor's notes and those you have asked about, open and resolved, up to 40 notes and about 24,000 characters. Notes you never asked about and private notes are not sent. The dialog lists everything that is.
 - Finding issues and judging the revision are separate requests, each followed by a check: usually up to four calls. If either cannot be read, nothing is added.
@@ -65,4 +71,4 @@ An unmodified document returns the original source. On edits the exporter reuses
 
 `npm run test:reviews` runs the disposable end-to-end review suite with a fake CLI. `node review-pi-test.mjs --live-synthetic` explicitly opts into real model use on a synthetic fixture (up to two calls; run only with permission).
 
-`node --experimental-strip-types talk-live.mjs --live-synthetic [case…]` checks the conversation policy against the real model on synthetic threads (two calls per case; run only with permission). `revision-live.mjs` does the same for judging revisions.
+`node --experimental-strip-types talk-live.mjs --live-synthetic [case…]` checks the conversation policy against the real model (`MODEL=provider/id` tries another) on synthetic threads (two calls per case; run only with permission). `revision-live.mjs` does the same for judging revisions.

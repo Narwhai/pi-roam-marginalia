@@ -1,3 +1,4 @@
+import type { Model } from "./engine.ts";
 import type { Rich } from "./markdown.ts";
 import type { FollowUp, Overall } from "./revision.ts";
 
@@ -9,7 +10,6 @@ export const focusAreas = [
   "Technical accuracy",
   "Voice",
 ] as const;
-export const modelName = "GPT-6 Luna";
 export type Range = { from: number; to: number };
 export type Anchor = Range & { original: string };
 export type Finding = { passage: number; comment: string };
@@ -32,8 +32,13 @@ export type ReviewResult = {
   withheld: number;
   /** The stored copy of the text this review read. */
   version: string;
+  /** The estimated price of its calls. */
+  cost: number;
 };
-export type Reviewer = (request: ReviewRequest, signal: AbortSignal) => Promise<ReviewResult>;
+export type Reviewer = (
+  request: ReviewRequest & { model: Model },
+  signal: AbortSignal,
+) => Promise<ReviewResult>;
 export const staleReview = "This manuscript changed. Start a new review of the current version.";
 export const failure = (error: string): ReviewResult => ({
   error,
@@ -42,6 +47,7 @@ export const failure = (error: string): ReviewResult => ({
   overall: null,
   withheld: 0,
   version: "",
+  cost: 0,
 });
 
 // Wordgard counts UTF-16 text units, one unit per break and two delimiters per non-root plot.
