@@ -7,6 +7,7 @@ import {
   useThings,
   useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { Library, messages } from "./contract.ts";
 import { marginalia } from "./plugin.ts";
 import { LibraryApp } from "./library.tsx";
@@ -14,12 +15,28 @@ import { LibraryApp } from "./library.tsx";
 function AtRoot({ pi }: { pi: WorkspaceId }) {
   const listed = useThings(pi, { kind: Library, from: "here" });
   const row = listed.kind === "ready" ? listed.rows[0] : undefined;
-  const hold = useThing(Library, pi, row ? idOf(Library, row) : undefined, ["entries"] as const);
+  const hold = useThing(Library, pi, row ? idOf(Library, row) : undefined, [
+    "entries",
+    "folders",
+    "links",
+  ] as const);
+  const device = useThings(pi, { kind: ThisDevice, from: "here" });
+  const machine = device.kind === "ready" && device.rows[0] ? idOf(ThisDevice, device.rows[0]) : undefined;
   if (listed.kind === "loading" || (row && hold.kind === "loading")) return <p>Opening library…</p>;
   if (hold.kind === "failed") return <p role="alert">{hold.error}</p>;
   if (hold.kind !== "ready" || !hold.held.can.write)
     return <p>Marginalia requires Editor access in Global.</p>;
-  return <LibraryApp held={hold.held} access={hold.held.can.write} rows={hold.held.data.entries.rows} />;
+  const { entries, folders, links } = hold.held.data;
+  return (
+    <LibraryApp
+      held={hold.held}
+      access={hold.held.can.write}
+      rows={entries.rows}
+      folders={folders.rows}
+      links={links.rows}
+      place={machine && { workspace: pi, machine }}
+    />
+  );
 }
 function App() {
   const root = useWorkspace(PI_WORKSPACE, ["info"] as const);

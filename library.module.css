@@ -418,3 +418,60 @@
 .engine p:not([role="alert"]) {
   color: var(--muted);
 }
+
+.folders h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sidebar .folders h3 button {
+  padding: 3px 6px;
+  color: var(--green);
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.folders ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.folder > div {
+  display: flex;
+  align-items: center;
+}
+.sidebar .file {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 8px;
+  text-align: left;
+  font-weight: 400;
+  border-radius: 6px;
+}
+.file span,
+.file strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar .file[aria-current] {
+  background: #dfeae2;
+  color: var(--green);
+  font-weight: 600;
+}
+.file i {
+  font-style: normal;
+  color: #b07a1e;
+  font-size: 10px;
+}
+
+.books .folders .folder {
+  display: block;
+  margin-bottom: 8px;
+}
+.books .folders .folder > div {
+  display: flex;
+}

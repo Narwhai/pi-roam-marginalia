@@ -16,6 +16,7 @@ import {
   nullable,
   num,
   obj,
+  opt,
   PersonId,
   type PiRoamPrincipal,
   queries,
@@ -28,6 +29,8 @@ import { OwnerAccess, ServerRuntime, thingServer } from "@earendil-works/pi-roam
 import { marginalia } from "./plugin.ts";
 import {
   createFields,
+  FolderView,
+  LinkView,
   modelFields,
   useFields,
   editFields,
@@ -67,6 +70,20 @@ import {
   type Spent,
   type Use,
 } from "./engine.ts";
+import {
+  createText,
+  DiskError,
+  findMoved,
+  folderAt,
+  isInside,
+  listMarkdown,
+  MissingFile,
+  readText,
+  replaceText,
+  resolveIn,
+  stampNow,
+  stemOf,
+} from "./disk.ts";
 import { capture, failure, staleReview } from "./review.ts";
 
 const Book = marginalia.table("manuscripts", {
@@ -120,11 +137,35 @@ const Uses = marginalia.table("uses", {
   },
   key: ["person", "use"],
 });
+/** Folders on this device a person opened. Files are only read and written inside them. */
+const Folders = marginalia.table("folders", {
+  version: 1,
+  columns: { person: PersonId, folder: str(), path: str() },
+  key: ["person", "folder"],
+});
+/** The file each manuscript drafts: where it is, and which file that is when it is renamed. */
+const Links = marginalia.table("links", {
+  version: 1,
+  columns: { person: PersonId, id: str(), path: str(), ident: str(), unsaved: bool() },
+  key: ["person", "id"],
+});
 const Store = marginalia.local("store", {
   version: 1,
   params: {},
   members: {
     entries: queries(Entry, { mine: obj({ person: PersonId }) }),
+    folders: queries(FolderView, { mine: obj({ person: PersonId }) }),
+    links: queries(LinkView, { mine: obj({ person: PersonId }) }),
+    addFolder: method(obj({ person: PersonId, path: str() })),
+    dropFolder: method(obj({ person: PersonId, folder: str() })),
+    link: method(obj({ person: PersonId, id: str(), path: str(), ident: str() })),
+    unlink: method(obj({ person: PersonId, id: str() })),
+    /** The link of a manuscript, or of a path. */
+    linkOf: method(
+      obj({ person: PersonId, id: opt(str()), path: opt(str()), ident: opt(str()) }),
+      nullable(obj({ id: str(), path: str(), ident: str() })),
+    ),
+    foldersNow: method(obj({ person: PersonId }), arr(FolderView)),
     create: method(obj({ person: PersonId, ...createFields }), Entry),
     open: method(obj({ person: PersonId, id: Id }), nullable(Manuscript)),
     save: method(obj({ person: PersonId, ...saveFields }), nullable(Entry)),
@@ -170,7 +211,9 @@ export default defineFacet((host) => {
       versions = self.table(Versions),
       texts = self.table(VersionTexts),
       choices = self.table(Choices),
-      uses = self.table(Uses);
+      uses = self.table(Uses),
+      folders = self.table(Folders),
+      links = self.table(Links);
     return {
       entries: self.queries(
         books,
@@ -180,6 +223,62 @@ export default defineFacet((host) => {
         },
         { mine: ({ person }) => query(Book).where((r) => eq(r.person, person)) },
       ),
+      folders: self.queries(
+        folders,
+        { map: ({ folder, path }) => ({ folder, path }), reads: ["folder", "path"] },
+        { mine: ({ person }) => query(Folders).where((r) => eq(r.person, person)) },
+      ),
+      links: self.queries(
+        links,
+        { map: ({ id, path, unsaved }) => ({ id, path, unsaved }), reads: ["id", "path", "unsaved"] },
+        { mine: ({ person }) => query(Links).where((r) => eq(r.person, person)) },
+      ),
+      addFolder: ({ person, path }, ctx) =>
+        self.tx(async (tx) => {
+          for await (const row of tx.rows(
+            folders,
+            query(Folders).where((r) => eq(r.person, person)),
+          ))
+            if (row.path === path) return null;
+          tx.put(folders, { person, folder: uuidv7(), path });
+          return null;
+        }, ctx),
+      dropFolder: ({ person, folder }, ctx) =>
+        self.tx(async (tx) => {
+          tx.delete(folders, { person, folder });
+          return null;
+        }, ctx),
+      foldersNow: ({ person }, ctx) =>
+        self.tx(async (tx) => {
+          const found: { folder: string; path: string }[] = [];
+          for await (const { folder, path } of tx.rows(
+            folders,
+            query(Folders).where((r) => eq(r.person, person)),
+          ))
+            found.push({ folder, path });
+          return found;
+        }, ctx),
+      link: ({ person, id, path, ident }, ctx) =>
+        self.tx(async (tx) => {
+          const before = await tx.get(links, { person, id });
+          tx.put(links, { person, id, path, ident, unsaved: before?.unsaved ?? false });
+          return null;
+        }, ctx),
+      unlink: ({ person, id }, ctx) =>
+        self.tx(async (tx) => {
+          tx.delete(links, { person, id });
+          return null;
+        }, ctx),
+      linkOf: ({ person, id, path, ident }, ctx) =>
+        self.tx(async (tx) => {
+          for await (const row of tx.rows(
+            links,
+            query(Links).where((r) => eq(r.person, person)),
+          ))
+            if (row.id === id || row.path === path || row.ident === ident)
+              return { id: row.id, path: row.path, ident: row.ident };
+          return null;
+        }, ctx),
       create: ({ person, title, collection, body }, ctx) =>
         self.tx(async (tx) => {
           check(body);
@@ -209,6 +308,9 @@ export default defineFacet((host) => {
           if (!row || row.archived || row.revision !== revision) return null;
           const next = { ...row, body, revision: revision + 1, modified: epochNow() };
           tx.put(books, next);
+          const link = await tx.get(links, { person, id }),
+            unsaved = JSON.parse(body).unsaved === true;
+          if (link && link.unsaved !== unsaved) tx.put(links, { ...link, unsaved });
           return metadata(next);
         }, ctx),
       edit: ({ person, id, revision, ...fields }, ctx) =>
@@ -225,7 +327,7 @@ export default defineFacet((host) => {
             at = epochNow();
           // The manuscript alone: its notes live on in the margin.
           const { name, raw, doc, brief } = JSON.parse(body);
-          const about = { kind: kind as "review" | "saved", words: wordsIn(body), review };
+          const about = { kind: kind as Version["kind"], words: wordsIn(body), review };
           tx.put(versions, { person, id, version, at, about: JSON.stringify(about) });
           tx.put(texts, { person, id, version, body: JSON.stringify({ name, raw, doc, brief, notes: [] }) });
           return { version, at, ...about };
@@ -283,7 +385,9 @@ export default defineFacet((host) => {
           // An imported file is the first version. Manuscripts from before versions have it too.
           const book = await tx.get(books, { person, id });
           const raw: string = book ? JSON.parse(book.body).raw : "";
-          if (raw.trim())
+          // With a file, the Markdown it was read from moves on with each save; its first text is stored instead.
+          const stored = found.some((v) => ["import", "opened", "file"].includes(v.kind));
+          if (raw.trim() && !stored)
             found.push({
               version: importedVersion,
               at: 0,
@@ -332,6 +436,35 @@ export default defineFacet((host) => {
       };
       const isOwner = async (ctx: Ctx<PiRoamPrincipal>) =>
         await ctx.get(OwnerAccess, { callerKey: callerKeyOf(caller) });
+      /** Work on the machine's files: for an owner alone, as the folder may be any on this device. */
+      async function onDisk<T>(
+        ctx: Ctx<PiRoamPrincipal>,
+        fail: (why: string) => T,
+        work: () => Promise<T>,
+      ): Promise<T> {
+        if (!(await isOwner(ctx)).owner.value) return fail("Only a Pi owner can open files on this device.");
+        try {
+          return await work();
+        } catch (e) {
+          if (e instanceof DiskError) return fail(e.message);
+          throw e;
+        }
+      }
+      const rootOf = async (folder: string, ctx: Ctx<PiRoamPrincipal>) => {
+        const found = (await store.foldersNow({ person }, ctx)).find((f) => f.folder === folder);
+        if (!found) throw new DiskError("This folder is no longer open.");
+        return found.path;
+      };
+      /** The open folder a file is in; none: the file is not ours to touch. */
+      const rootAround = async (path: string, ctx: Ctx<PiRoamPrincipal>) =>
+        (await store.foldersNow({ person }, ctx)).find((f) => isInside(f.path, path))?.path;
+      const isMissing = (path: string) =>
+        stampNow(path).then(
+          () => false,
+          (e) => e instanceof MissingFile,
+        );
+      const hasFirstCopy = async (id: string, ctx: Ctx<PiRoamPrincipal>) =>
+        (await store.versions({ person, id }, ctx)).some((v) => v.kind === "import" && v.at > 0);
       /** One request to the editor at a time, for an owner (it uses their local sign-ins), within `ms`. */
       async function withEditor<T>(
         ctx: Ctx<PiRoamPrincipal>,
@@ -515,6 +648,163 @@ export default defineFacet((host) => {
           return true;
         },
         usage: ({ since }, ctx) => store.usage({ person, since }, ctx),
+        folders: () => self.list("folders", [[store.folders.mine, { person }]]).value,
+        links: () => self.list("links", [[store.links.mine, { person }]]).value,
+        openFolder: ({ path }, ctx) =>
+          onDisk(
+            ctx,
+            (error) => ({ error }),
+            async () => {
+              await store.addFolder({ person, path: await folderAt(path) }, ctx);
+              return { error: "" };
+            },
+          ),
+        // The files and their drafts stay as they are.
+        closeFolder: ({ folder }, ctx) => store.dropFolder({ person, folder }, ctx),
+        files: ({ folder }, ctx) =>
+          onDisk(
+            ctx,
+            (error) => ({ error, files: [], more: false }),
+            async () => ({
+              error: "",
+              ...(await listMarkdown(await rootOf(folder, ctx))),
+            }),
+          ),
+        openFile: ({ folder, file }, ctx) =>
+          onDisk(
+            ctx,
+            (error) => ({ error, manuscript: null }),
+            async () => {
+              const path = await resolveIn(await rootOf(folder, ctx), file);
+              const disk = await readText(path);
+              let link = await store.linkOf({ person, path }, ctx);
+              if (!link) {
+                // Known under another name, and gone from there: it was renamed.
+                const known = await store.linkOf({ person, ident: disk.ident }, ctx);
+                if (known && (await isMissing(known.path))) {
+                  await store.link({ person, id: known.id, path, ident: disk.ident }, ctx);
+                  link = known;
+                }
+              }
+              const book = link && (await store.open({ person, id: link.id }, ctx));
+              if (book?.entry.archived) {
+                await store.edit({ person, ...book.entry, archived: false }, ctx);
+                return { error: "", manuscript: await store.open({ person, id: book.entry.id }, ctx) };
+              }
+              if (book) return { error: "", manuscript: book };
+              const name = path.slice(path.lastIndexOf("/") + 1);
+              const body = JSON.stringify({ name, raw: disk.text, notes: [] });
+              const entry = await store.create(
+                { person, title: stemOf(path).slice(0, 160) || "Untitled", collection: "", body },
+                ctx,
+              );
+              await store.link({ person, id: entry.id, path, ident: disk.ident }, ctx);
+              await store.keep({ person, id: entry.id, body, kind: "opened", about: null }, ctx);
+              return { error: "", manuscript: { entry, body } };
+            },
+          ),
+        peekFile: ({ id, stamp }, ctx) => {
+          const only = (kind: "same" | "missing" | "closed" | "failed", error = "") => ({
+            kind,
+            text: "",
+            stamp: "",
+            error,
+          });
+          return onDisk(
+            ctx,
+            (error) => only("failed", error),
+            async () => {
+              const link = await store.linkOf({ person, id }, ctx);
+              if (!link) return only("closed");
+              const root = await rootAround(link.path, ctx);
+              if (!root) return only("closed");
+              try {
+                if (stamp && (await stampNow(link.path)) === stamp) return only("same");
+                const { ident, ...disk } = await readText(link.path);
+                if (ident !== link.ident) await store.link({ person, id, path: link.path, ident }, ctx);
+                return { kind: "changed" as const, text: disk.text, stamp: disk.stamp, error: "" };
+              } catch (e) {
+                if (!(e instanceof MissingFile)) throw e;
+                const book = await store.open({ person, id }, ctx);
+                const path = book && (await findMoved(root, link.ident, JSON.parse(book.body).raw));
+                // Another manuscript may already draft the file found.
+                if (!path || (await store.linkOf({ person, path }, ctx))) return only("missing");
+                const disk = await readText(path);
+                await store.link({ person, id, path, ident: disk.ident }, ctx);
+                return { kind: "changed" as const, text: disk.text, stamp: disk.stamp, error: "" };
+              }
+            },
+          );
+        },
+        saveFile: ({ id, expected, text }, ctx) => {
+          const only = (kind: "missing" | "failed", error: string) => ({ kind, text: "", stamp: "", error });
+          return onDisk(
+            ctx,
+            (error) => only("failed", error),
+            async () => {
+              const link = await store.linkOf({ person, id }, ctx);
+              if (!link || !(await rootAround(link.path, ctx)))
+                return only("failed", "Its folder isn't open in Marginalia, so the file was left alone.");
+              const { path } = link;
+              let done;
+              try {
+                done =
+                  expected === null ? await createText(path, text) : await replaceText(path, expected, text);
+              } catch (e) {
+                if (e instanceof MissingFile) return only("missing", e.message);
+                throw e;
+              }
+              if (done.kind === "conflict")
+                return { kind: "conflict" as const, text: done.disk.text, stamp: done.disk.stamp, error: "" };
+              await store.link({ person, id, path, ident: done.ident }, ctx);
+              // Both what the file says now and anything it said that no other copy has.
+              const book = await store.open({ person, id }, ctx);
+              const { name = "", raw = "", brief } = book ? JSON.parse(book.body) : {};
+              const copy = (said: string, kind: "file" | "replaced") =>
+                store.keep(
+                  {
+                    person,
+                    id,
+                    body: JSON.stringify({ name, raw: said, brief, notes: [] }),
+                    kind,
+                    about: null,
+                  },
+                  ctx,
+                );
+              if (expected !== null && expected !== raw) await copy(expected, "replaced");
+              await copy(text, "file");
+              return { kind: "saved" as const, text: "", stamp: done.stamp, error: "" };
+            },
+          );
+        },
+        placeFile: ({ id, folder, file, text }, ctx) =>
+          onDisk(
+            ctx,
+            (error) => ({ error }),
+            async () => {
+              const book = await store.open({ person, id }, ctx);
+              if (!book || book.entry.archived || (await store.linkOf({ person, id }, ctx)))
+                return { error: "This manuscript already has a file." };
+              const path = await resolveIn(await rootOf(folder, ctx), file);
+              const done = await createText(path, text);
+              if (done.kind === "conflict")
+                return { error: "A file with this name is already there. Choose another name." };
+              if (JSON.parse(book.body).raw.trim() && !(await hasFirstCopy(id, ctx)))
+                await store.keep(
+                  {
+                    person,
+                    id,
+                    body: JSON.stringify({ ...JSON.parse(book.body), doc: undefined }),
+                    kind: "import",
+                    about: null,
+                  },
+                  ctx,
+                );
+              await store.link({ person, id, path, ident: done.ident }, ctx);
+              return { error: "" };
+            },
+          ),
+        unlinkFile: ({ id }, ctx) => store.unlink({ person, id }, ctx),
         versions: ({ id }, ctx) => store.versions({ person, id }, ctx),
         version: ({ id, version }, ctx) => store.version({ person, id, version }, ctx),
         keep: async ({ id, revision }, ctx) => {

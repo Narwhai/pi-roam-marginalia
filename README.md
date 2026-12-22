@@ -16,6 +16,17 @@ A personal writing library for Pi Roam. Open **Switch app → Marginalia** (`rom
 
 Each review, question and check records its model, calls, tokens and the CLI's estimated price at list price, never its text. Failed and stopped ones count too; a stopped call reports no usage. Subscriptions such as Codex or Copilot are not billed per call, so there the price only shows relative use. Counting started with v0.6.
 
+## Folders and files
+
+**＋ Open folder** picks a folder on this device, such as an Obsidian vault or a blog's content, and lists its Markdown files in the sidebar. Hidden folders, `node_modules` and links are left out. For Pi owners only; Marginalia reads and writes only inside folders that are open, and closing one deletes nothing.
+
+- **A file changes only on Save to file or Ctrl/Cmd+S.** Opening a file makes a draft of it on Pi, where typing, notes and reviews are saved as for any manuscript. ● marks a draft with edits the file doesn't have. **Changes** shows exactly what a save would write.
+- A save replaces the file in one step, keeps its permissions, and only goes ahead while the file still says what the draft was made from. Unedited blocks keep their exact Markdown, edited ones usually change only in their words. If the result would read back differently, it is shown first. The file as opened, every save, and any text replaced on a conflict are kept in History.
+- **Changes from other programs** are noticed when the page gets focus and every few seconds. A draft without edits of its own takes them over, notes included. Otherwise nothing is touched and you choose: compare, use the file's text (your draft goes to History), or replace the file (its text goes to History). There is no merging.
+- A file **renamed or moved** within the folder keeps its draft and notes. A deleted one can be saved again or kept only in the library.
+- **Save as file…** makes a new file of a library manuscript, never over one that is there.
+- UTF-8 files up to 300 KB. Files with mixed line endings, hard links or a read-only mode are not written. Extended attributes and ACLs are not kept.
+
 ## Writing brief
 
 **Brief** holds up to four short answers per manuscript: audience, purpose, what must survive editing, and what is deliberate about the voice. It is saved with the manuscript, included in every review and conversation, and never exported.
@@ -50,7 +61,7 @@ Open any note, the editor's or your own. It has two branches: **Conversation** w
 - A sidebar button collapses the library and the top bar brings it back. On phones the library opens over the editor. The last manuscript and collapse preference are kept on this device.
 - Select text, press **＋ Note**, then click a highlight to reply. The original quote stays in the thread if you change the passage. Resolve and reopen from the Resolved tab. **Hide notes** hides annotations while writing. Deleting the entire passage can detach a thread. Moves and undo after deletion do not guarantee reattachment.
 - Changes to the manuscript and notes autosave to Pi, or press Ctrl/Cmd+S. Wait for **Saved to Pi** before closing. A local page slot holds pending edits for recovery. Concurrent changes aren't merged: a stale save is rejected. Save your version as a new manuscript or reload Pi’s copy. The storage limit is 2,097,152 characters per serialized draft including the original Markdown, rich text and notes.
-- **Export .md** previews changes against the imported source; **Download copy** downloads just the manuscript. Imports are copies; no direct filesystem/vault sync. Markdown downloads do not back up the threads.
+- **Export .md** previews changes against the imported source; **Download copy** downloads just the manuscript. Imports are copies; open a folder to work on files directly. Markdown downloads do not back up the threads.
 
 ## Standalone preview
 
@@ -70,6 +81,6 @@ An unmodified document returns the original source. On edits the exporter reuses
 
 `npm ci --ignore-scripts` then `npm run build` bundles a standalone HTML file. Serve only `dist/` on loopback, e.g. `python3 -m http.server 4178 --bind 127.0.0.1 --directory dist`. `npm test` runs standalone tests with Playwright Chromium installed. `npm run test:pi` uses the Pi CLI to install in a temporary separate Pi, test typing and persistence, then stop and remove that temporary Pi. `npm run check` requires the Pi Roam SDK (here a local link under `node_modules/@earendil-works/pi-roam` to the running release). The plugin checker may warn that the SDK is not a dev dependency. The App ID is `roman.marginalia.app`.
 
-`npm run test:reviews` runs the disposable end-to-end review suite with a fake CLI. `node review-pi-test.mjs --live-synthetic` explicitly opts into real model use on a synthetic fixture (up to two calls; run only with permission).
+`npm run test:files` runs folders and saving against temporary files in a disposable Pi whose home is a temporary folder. `npm run test:reviews` runs the disposable end-to-end review suite with a fake CLI. `node review-pi-test.mjs --live-synthetic` explicitly opts into real model use on a synthetic fixture (up to two calls; run only with permission).
 
 `node --experimental-strip-types talk-live.mjs --live-synthetic [case…]` checks the conversation policy against the real model (`MODEL=provider/id` tries another) on synthetic threads (two calls per case; run only with permission). `revision-live.mjs` does the same for judging revisions.

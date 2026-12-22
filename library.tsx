@@ -1,7 +1,21 @@
-import { bool, type EpochMs, str, withAbortSignal } from "@earendil-works/pi-roam/v1";
-import { type Held, plugin, useAction, useHost, slotOf, usePageSlot } from "@earendil-works/pi-roam/v1/web";
+import { bool, type EpochMs, str, type WorkspaceId, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import {
+  type Held,
+  plugin,
+  slotOf,
+  useAction,
+  useComponent,
+  useHost,
+  usePageSlot,
+  useSheet,
+} from "@earendil-works/pi-roam/v1/web";
+import { FolderPicker } from "@earendil-works/pi-roam/v1/web/files";
+import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { useState, useRef, useEffect } from "react";
-import { type Entry, Library, type Manuscript } from "./contract.ts";
+import { type Entry, type FolderView, Library, type LinkView, type Manuscript } from "./contract.ts";
+import type { Editor } from "./editor.ts";
+import type { FileLink } from "./file-ui.tsx";
+import { Folders } from "./folders-ui.tsx";
 import { noReply } from "./conversation.ts";
 import type { Version } from "./revision.ts";
 import { failure, staleReview } from "./review.ts";
@@ -11,8 +25,17 @@ import { EnginePanel, type Engine } from "./engine-ui.tsx";
 import { Desk, Sheet } from "./desk.tsx";
 import s from "./library.module.css";
 
-type Hold = Held<typeof Library.contract, readonly ["entries"]>;
-type Props = { held: Hold; access: NonNullable<Hold["can"]["write"]>; rows: readonly Entry[] };
+type Hold = Held<typeof Library.contract, readonly ["entries", "folders", "links"]>;
+type Props = {
+  held: Hold;
+  access: NonNullable<Hold["can"]["write"]>;
+  rows: readonly Entry[];
+  folders: readonly FolderView[];
+  links: readonly LinkView[];
+  /** Where this device's folders are picked. */
+  place: { workspace: WorkspaceId; machine: MachineId } | undefined;
+};
+const stem = (path: string) => path.slice(path.lastIndexOf("/") + 1).replace(/\.(md|markdown)$/i, "");
 const web = plugin("roman.marginalia");
 const collapsed = web.pageSlot<boolean>("collapsed", {
   initial: false,
@@ -42,7 +65,7 @@ function SidebarIcon() {
   );
 }
 
-export function LibraryApp({ held, access, rows }: Props) {
+export function LibraryApp({ held, access, rows: stored, folders, links, place }: Props) {
   const host = useHost(),
     action = useAction(held);
   const [closed, setClosed] = usePageSlot(collapsed);
@@ -58,7 +81,34 @@ export function LibraryApp({ held, access, rows }: Props) {
   const current = useRef<Autosave | null>(null),
     lock = useRef(false),
     input = useRef<HTMLInputElement>(null);
-  const active = opened?.entry;
+  const linkOf = new Map(links.map((l) => [l.id, l]));
+  // The draft of a file goes by the file's name, whatever it is called now.
+  const named = <E extends Entry>(e: E): E =>
+    linkOf.has(e.id) ? { ...e, title: stem(linkOf.get(e.id)!.path) } : e;
+  const rows = stored.map(named);
+  const active = opened && named(opened.entry);
+  const activeLink = active && linkOf.get(active.id);
+  const picker = useSheet(),
+    FolderSheet = useComponent(FolderPicker);
+  const pickFolder = () => {
+    setDrawer(false);
+    picker.open("folder");
+  };
+  const addFolder = (path: string) =>
+    void run(async () => {
+      const r = await action.overlap((ctx) => access.openFolder({ path }, ctx));
+      if (r.kind === "failed") throw Error(r.error);
+      if (r.value.error) throw Error(r.value.error);
+    });
+  const openFile = (folder: string, file: string) =>
+    void run(async () => {
+      const r = await action.overlap((ctx) => access.openFile({ folder, file }, ctx));
+      if (r.kind === "failed") throw Error(r.error);
+      if (!r.value.manuscript) throw Error(r.value.error);
+      mount(r.value.manuscript);
+      setDrawer(false);
+    });
+  const [placing, setPlacing] = useState<{ doc: Editor; error: string } | null>(null);
   const [engineOpen, showEngine] = useState(false);
   const [engine, setEngine] = useState<Omit<Engine, "choose">>({ model: defaultModel });
   useEffect(() => {
@@ -210,11 +260,52 @@ export function LibraryApp({ held, access, rows }: Props) {
       warn(String(e));
     }
   }
+  async function keep() {
+    if (!opened || stale || conflict || !(await opened.flush()))
+      throw Error("Save your manuscript first, or reload the newer copy.");
+    const { id, revision } = opened.entry;
+    const r = await action.overlap((ctx) => access.keep({ id, revision }, ctx));
+    if (r.kind === "failed") throw Error(r.error);
+    if (!r.value) throw Error("The manuscript changed meanwhile. Try again.");
+    return r.value;
+  }
+  const labelOf = (path: string) => {
+    const folder = folders.find((f) => path.startsWith(`${f.path}/`));
+    return folder ? path.slice(folder.path.lastIndexOf("/") + 1) : path;
+  };
+  const fileOf = (id: string, path: string): FileLink => ({
+    path,
+    label: labelOf(path),
+    keep,
+    openFolder: pickFolder,
+    unlink: () =>
+      void run(async () => {
+        const r = await action.overlap((ctx) => access.unlinkFile({ id }, ctx));
+        if (r.kind === "failed") throw Error(r.error);
+        await openBook(id);
+      }),
+    peek: async (stamp) => {
+      const r = await action.overlap((ctx) => access.peekFile({ id, stamp }, ctx));
+      if (r.kind === "failed") throw Error(r.error);
+      return r.value;
+    },
+    save: async (expected, text) => {
+      const only = (error: string) => ({ kind: "failed" as const, text: "", stamp: "", error });
+      if (stale || conflict) return only("This manuscript changed in another tab. Reload it first.");
+      // The draft is safe on Pi before the file is touched.
+      if (!(await opened!.flush()))
+        return only("Your draft isn't saved to Pi yet, so the file was left alone.");
+      const r = await action.overlap((ctx) => access.saveFile({ id, expected, text }, ctx));
+      return r.kind === "failed" ? only(r.error) : r.value;
+    },
+  });
   const groupNames = [...new Set(rows.map((e) => e.collection).filter(Boolean))].sort();
   const shown = rows
     .filter(
       (r) =>
         (filter === "archive") === r.archived &&
+        // Shown with its folder below instead.
+        (filter !== "all" || !folders.some((f) => linkOf.get(r.id)?.path.startsWith(`${f.path}/`))) &&
         (filter !== "stars" || r.favourite) &&
         `${r.title} ${r.collection}`.toLowerCase().includes(query.trim().toLowerCase()),
     )
@@ -317,7 +408,7 @@ export function LibraryApp({ held, access, rows }: Props) {
           ))}
         </div>
         <div className={s.books}>
-          {!groups.length && (
+          {!groups.length && (filter !== "all" || !folders.length) && (
             <p>
               {query
                 ? "No matching manuscripts."
@@ -367,6 +458,27 @@ export function LibraryApp({ held, access, rows }: Props) {
               ))}
             </section>
           ))}
+          {filter === "all" && (
+            <Folders
+              folders={folders}
+              links={links}
+              active={activeLink?.path}
+              query={query}
+              read={async (folder) => {
+                const r = await action.overlap((ctx) => access.files({ folder }, ctx));
+                if (r.kind === "failed") throw Error(r.error);
+                return r.value;
+              }}
+              open={openFile}
+              add={pickFolder}
+              close={(folder) =>
+                void run(async () => {
+                  const r = await action.overlap((ctx) => access.closeFolder({ folder }, ctx));
+                  if (r.kind === "failed") throw Error(r.error);
+                }, true)
+              }
+            />
+          )}
         </div>
         <div className={s.bottom}>
           {importButton}
@@ -476,6 +588,11 @@ export function LibraryApp({ held, access, rows }: Props) {
                 return r.value;
               },
               engine: { ...engine, choose: (model) => void choose(model) },
+              ...(activeLink
+                ? { file: fileOf(active.id, activeLink.path) }
+                : folders.length
+                  ? { place: (doc: Editor) => setPlacing({ doc, error: "" }) }
+                  : {}),
               past: {
                 list: async (): Promise<Version[]> => {
                   const r = await action.overlap((ctx) => access.versions({ id: active.id }, ctx));
@@ -488,15 +605,7 @@ export function LibraryApp({ held, access, rows }: Props) {
                   if (r.value === null) throw Error("This version is no longer here.");
                   return r.value;
                 },
-                keep: async () => {
-                  if (stale || conflict || !(await opened.flush()))
-                    throw Error("Save your manuscript first, or reload the newer copy.");
-                  const { id, revision } = opened.entry;
-                  const r = await action.overlap((ctx) => access.keep({ id, revision }, ctx));
-                  if (r.kind === "failed") throw Error(r.error);
-                  if (!r.value) throw Error("The manuscript changed meanwhile. Try again.");
-                  return r.value;
-                },
+                keep,
                 copy: (body, name) =>
                   void run(() => create(`${active.title} (${name})`.slice(0, 160), active.collection, body)),
               },
@@ -523,6 +632,77 @@ export function LibraryApp({ held, access, rows }: Props) {
           </div>
         )}
       </main>
+      {place && FolderSheet && picker.isOpen("folder") && (
+        <FolderSheet
+          {...place}
+          onClose={picker.close}
+          onPick={(path) => {
+            picker.close();
+            addFolder(path);
+          }}
+        />
+      )}
+      {placing && active && (
+        <div className={s.modal}>
+          <Sheet title="Save as a file" close={() => setPlacing(null)}>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const data = new FormData(e.currentTarget);
+                const name = String(data.get("name"))
+                  .trim()
+                  .replace(/\.(md|markdown)$/i, "");
+                const { doc } = placing,
+                  { id } = active;
+                void run(async () => {
+                  const text = doc.markdown();
+                  const r = await action.overlap((ctx) =>
+                    access.placeFile(
+                      { id, folder: String(data.get("folder")), file: `${name}.md`, text },
+                      ctx,
+                    ),
+                  );
+                  const error = r.kind === "failed" ? r.error : r.value.error;
+                  if (error) return setPlacing({ doc, error });
+                  // From now on the file's text is what the draft is compared with.
+                  doc.rebase(text);
+                  if (!(await current.current?.flush())) throw Error("The file was made. Reload this page.");
+                  setPlacing(null);
+                  await openBook(id);
+                });
+              }}
+            >
+              <label>
+                Folder
+                <select name="folder">
+                  {folders.map((f) => (
+                    <option key={f.folder} value={f.folder}>
+                      {f.path}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                File name, also with a folder in it, such as notes/idea
+                <input
+                  name="name"
+                  required
+                  maxLength={200}
+                  defaultValue={active.title.replace(/[\\/:*?"<>|]/g, "-")}
+                />
+              </label>
+              {placing.error && <p role="alert">{placing.error}</p>}
+              <p>Makes a new file. One that is already there is never replaced.</p>
+              <footer>
+                <button type="button" onClick={() => setPlacing(null)}>
+                  Cancel
+                </button>
+                <button className={s.primary}>Save as file</button>
+              </footer>
+            </form>
+          </Sheet>
+        </div>
+      )}
       {engineOpen && (
         <div className={`${s.modal} ${s.engine}`}>
           <Sheet title="Model & usage" close={() => showEngine(false)}>
@@ -574,6 +754,10 @@ export function LibraryApp({ held, access, rows }: Props) {
               <label>
                 Title
                 <input
+                  readOnly={form.kind === "edit" && linkOf.has(form.entry.id)}
+                  title={
+                    form.kind === "edit" && linkOf.has(form.entry.id) ? "Named after its file" : undefined
+                  }
                   name="title"
                   maxLength={160}
                   required

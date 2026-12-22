@@ -4,6 +4,7 @@ import { history } from "wordgard/history";
 import * as schema from "wordgard/schema";
 import type { ChangeSet } from "wordgard/doc";
 import type { Brief, Reply } from "./conversation.ts";
+import { changesBetween, onlyPlace } from "./adopt.ts";
 import { standing } from "./revision.ts";
 import { parse, exportFile, type Rich } from "./markdown.ts";
 
@@ -37,7 +38,16 @@ export type Note = {
   closed?: boolean;
   detached?: boolean;
 };
-export type Draft = { name: string; raw: string; doc?: Rich; notes?: Note[]; brief?: Brief };
+export type Draft = {
+  name: string;
+  /** The Markdown `doc` was edited from: of a file, what it said last. */
+  raw: string;
+  doc?: Rich;
+  notes?: Note[];
+  brief?: Brief;
+  /** The draft of a file says something the file doesn't. */
+  unsaved?: boolean;
+};
 export const example: Draft = { name: "getting-lost.md", raw: sample };
 const seeds = [
   [
@@ -118,8 +128,8 @@ const decorations = Decoration.Range.source.of((state) =>
     }
   }),
 );
-export function start(parent: HTMLElement, draft: Draft, notify: (save: boolean) => void) {
-  const base = parse(draft.raw);
+export function start(parent: HTMLElement, draft: Draft, notify: (save: boolean) => void, ofFile = false) {
+  let base = parse(draft.raw);
   const config = [
     schema.blockDoc(),
     schema.paragraph(),
@@ -138,7 +148,9 @@ export function start(parent: HTMLElement, draft: Draft, notify: (save: boolean)
     history(),
   ];
   const normalize = (doc: Rich) => GardState.create({ config, doc }).doc.toJSON();
-  const initial = normalize(base.doc);
+  let initial = normalize(base.doc);
+  // The document as it was when the file last said the same.
+  let synced = JSON.stringify(ofFile && !draft.unsaved ? (draft.doc ?? initial) : initial);
   const notes = draft.notes ?? (draft.raw === sample ? seed(initial) : []);
   let brief = draft.brief;
   const wg = Wordgard.create({
@@ -156,9 +168,53 @@ export function start(parent: HTMLElement, draft: Draft, notify: (save: boolean)
     ],
   });
   wg.contentDOM.setAttribute("aria-label", "Manuscript");
+  const now = () => JSON.stringify(wg.state.doc.toJSON());
+  const unsaved = () => {
+    const doc = now();
+    return doc !== synced && doc !== JSON.stringify(initial);
+  };
   return {
     wg,
-    base,
+    /** What the manuscript was read from last. */
+    get base() {
+      return base;
+    },
+    unsaved,
+    /** The document as it is, to name later as the one a file was written from. */
+    mark: now,
+    /** The file says `text` now, written from the document at `mark`. The document itself stays. */
+    rebase(text: string, mark = now()) {
+      base = parse(text);
+      initial = normalize(base.doc);
+      synced = mark;
+      notify(true);
+    },
+    /** Takes over `text`, changed by another program. Notes stay with their words, also where a passage moved. */
+    adopt(text: string) {
+      const next = parse(text),
+        target = normalize(next.doc),
+        before = wg.state.doc;
+      const changes = changesBetween(wg.state.schema, before.toJSON(), target);
+      const was = new Map(
+        wg.state
+          .field(notesField)
+          .filter((n) => !n.detached)
+          .map((n) => [n.id, before.textContent(n)]),
+      );
+      base = next;
+      initial = target;
+      synced = JSON.stringify(target);
+      if (changes.length) wg.dispatch({ changes });
+      const doc = wg.state.doc;
+      const notes = wg.state.field(notesField).map((n) => {
+        const words = n.detached ? was.get(n.id) : undefined;
+        const at = words ? onlyPlace(doc.toJSON(), words) : undefined;
+        return at ? { ...n, ...at, detached: false } : n;
+      });
+      wg.dispatch({ effects: [setNotes.of(notes)] });
+      wg.flush();
+      notify(true);
+    },
     notes: () => wg.state.field(notesField),
     brief: () => brief,
     setBrief(value: Brief | undefined) {
@@ -176,9 +232,11 @@ export function start(parent: HTMLElement, draft: Draft, notify: (save: boolean)
         doc: wg.state.doc.toJSON(),
         notes: wg.state.field(notesField),
         ...(brief ? { brief } : {}),
+        ...(ofFile && unsaved() ? { unsaved: true } : {}),
       };
     },
-    markdown: () => exportFile(base, initial, wg.state.doc.toJSON(), normalize),
+    markdown: () =>
+      now() === synced ? base.sourceText : exportFile(base, initial, wg.state.doc.toJSON(), normalize),
     sameContent(output: string) {
       try {
         return JSON.stringify(normalize(parse(output).doc)) === JSON.stringify(wg.state.doc.toJSON());

@@ -16,7 +16,7 @@ import type { Engine } from "./engine-ui.tsx";
 import { ReviewForm, useReview } from "./review-ui.tsx";
 import type { Reviewer } from "./review.ts";
 import { Toolbar, ShortcutGuide } from "./toolbar.tsx";
-import { diffLines } from "diff";
+import { FileBar, LineDiff, useFile, type FileLink } from "./file-ui.tsx";
 import { example, start, type Note, type Draft, type Editor } from "./editor.ts";
 import { paperCSS } from "./paper.ts";
 import s from "./desk.module.css";
@@ -63,7 +63,6 @@ function Export({ doc, close, title }: { doc: Editor; close: () => void; title?:
   const source = doc.base.sourceText,
     output = doc.markdown(),
     match = source === output;
-  const parts = match ? [] : diffLines(source, output, { maxEditLength: 3000 });
   const download = () => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([output], { type: "text/markdown;charset=UTF-8" }));
@@ -86,20 +85,12 @@ function Export({ doc, close, title }: { doc: Editor; close: () => void; title?:
           using this copy.
         </p>
       )}
-      {!match && parts && (
+      {!match && (
         <button className={s.switcher} onClick={() => showAll(!all)}>
           {all ? "Show changes" : "Show clean Markdown"}
         </button>
       )}
-      <pre>
-        {all || match || !parts
-          ? output
-          : parts.map((part, i) => (
-              <span key={i} data-diff={part.added ? "add" : part.removed ? "remove" : "keep"}>
-                {part.value}
-              </span>
-            ))}
-      </pre>
+      {all || match ? <pre>{output}</pre> : <LineDiff before={source} after={output} />}
       <footer>
         <span>{doc.base.frontMatter ? "Frontmatter kept · " : ""}Notes excluded</span>
         <button className={s.solid} onClick={download}>
@@ -297,6 +288,9 @@ export function Desk({
     recheckAll: RecheckAll;
     past: Past;
     engine: Engine;
+    file?: FileLink;
+    /** Offers to make a file of a manuscript that has none. */
+    place?: (doc: Editor) => void;
   };
 }) {
   const [draft, load] = useState(() => restore(storage));
@@ -307,7 +301,9 @@ export function Desk({
   const [active, activate] = useState<number | null>(null),
     [closed, archive] = useState(false),
     [hidden, hide] = useState(false);
-  const [modal, open] = useState<"export" | "note" | "keys" | "review" | "brief" | "history" | null>(null),
+  const [modal, open] = useState<
+      "export" | "note" | "keys" | "review" | "brief" | "history" | "compare" | null
+    >(null),
     [version, openVersion] = useState<string | null>(null),
     [error, warn] = useState(""),
     [saved, save] = useState(true);
@@ -336,7 +332,7 @@ export function Desk({
       paint((n) => n + 1);
     };
     try {
-      editor.current = start(parent, draft, refresh);
+      editor.current = start(parent, draft, refresh, !!library?.file);
       refresh(!library);
     } catch (e) {
       warn("Could not load that document. " + String(e));
@@ -418,6 +414,19 @@ export function Desk({
     library?.engine.model,
     review.pending,
   );
+  const file = useFile(editor, library?.file, review.pending);
+  const saveFile = useRef<() => void>(undefined);
+  saveFile.current = file && (() => file.save());
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "s") return;
+      if (!saveFile.current) return;
+      e.preventDefault();
+      if (!e.repeat) saveFile.current();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
   const replace = (note: Note) => doc?.setNotes(notes.map((n) => (n.id === note.id ? note : n)));
   const swap = (next: Draft) => {
     if (
@@ -497,8 +506,25 @@ export function Desk({
             </button>
           </>
         )}
+        {file ? (
+          <button
+            className={s.save}
+            data-unsaved={file.unsaved}
+            title={`Write your draft to ${file.path} (Ctrl+S)`}
+            disabled={file.saving || (!file.unsaved && file.problem?.kind !== "missing")}
+            onClick={() => file.save()}
+          >
+            {file.saving ? "Saving…" : file.unsaved ? "Save to file" : "✓ In file"}
+          </button>
+        ) : (
+          library?.place && (
+            <button disabled={!doc} onClick={() => doc && library.place!(doc)}>
+              Save as file…
+            </button>
+          )
+        )}
         <button disabled={!doc} className={library ? undefined : s.solid} onClick={() => open("export")}>
-          Export .md ↓
+          {file ? "Changes" : "Export .md ↓"}
         </button>
       </header>
       <Toolbar
@@ -516,6 +542,28 @@ export function Desk({
         }
       />
       {review.banner}
+      {file && <FileBar file={file} compare={() => open("compare")} />}
+      {file?.problem?.kind === "changed" && modal === "compare" && doc && (
+        <Sheet title="The file and your draft" close={() => open(null)}>
+          <p>Struck through: only in the file. Highlighted: only in your draft.</p>
+          <LineDiff before={file.problem.text} after={doc.markdown()} />
+        </Sheet>
+      )}
+      {file?.doubtful && doc && (
+        <Sheet title="Check before saving" close={file.dismiss}>
+          <p role="alert">
+            Written as Markdown, part of this draft reads back a little differently, often around line breaks,
+            lists or symbols. This is what would change in the file.
+          </p>
+          <LineDiff before={doc.base.sourceText} after={file.doubtful} />
+          <footer>
+            <button onClick={file.dismiss}>Cancel</button>
+            <button className={s.solid} onClick={() => file.save(true)}>
+              Save to file
+            </button>
+          </footer>
+        </Sheet>
+      )}
       {modal === "review" && doc && library && (
         <Sheet title="Review manuscript" close={() => open(null)}>
           <ReviewForm
@@ -557,7 +605,13 @@ export function Desk({
         <div className={s.page}>
           <section>
             <div className={s.kicker}>
-              Manuscript
+              {file ? (
+                <span className={s.path} title={file.path}>
+                  {file.link.label}
+                </span>
+              ) : (
+                "Manuscript"
+              )}
               {!library && (
                 <>
                   {" "}
@@ -635,7 +689,11 @@ export function Desk({
           {words} {words === 1 ? "word" : "words"}
         </span>
         <span>
-          {library ? library.status : saved ? "Saved in this browser" : "Not saved · Export a copy"}
+          {library
+            ? library.status + (file ? (file.unsaved ? " · Not in the file yet" : " · File up to date") : "")
+            : saved
+              ? "Saved in this browser"
+              : "Not saved · Export a copy"}
         </span>
         {!library && <span>Prototype · No AI connected</span>}
       </footer>

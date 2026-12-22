@@ -7,6 +7,7 @@ import {
   listOf,
   lit,
   method,
+  nul,
   nullable,
   num,
   obj,
@@ -127,16 +128,39 @@ export const VersionReview = obj({
 export const VersionView = obj({
   version: Id,
   at: EpochMs,
-  kind: union([lit("review"), lit("saved"), lit("import")]),
+  kind: union([lit("review"), lit("saved"), lit("import"), lit("opened"), lit("file"), lit("replaced")]),
   words: int({ min: 0 }),
   review: nullable(VersionReview),
+});
+/** A folder on this device whose Markdown files the person works on here. */
+export const FolderView = obj({ folder: Id, path: str() });
+export type FolderView = Static<typeof FolderView>;
+/** The file a manuscript is the draft of. `unsaved`: the draft says something the file doesn't yet. */
+export const LinkView = obj({ id: Id, path: str(), unsaved: bool() });
+export type LinkView = Static<typeof LinkView>;
+/** A file's whole text. */
+const FileText = str({ max: 400_000 });
+const FilePath = str({ min: 1, max: 4096 });
+export const PeekOutput = obj({
+  /** `closed`: its folder isn't open here, so the file is left alone. */
+  kind: union([lit("same"), lit("changed"), lit("missing"), lit("closed"), lit("failed")]),
+  text: str(),
+  stamp: str(),
+  error: str(),
+});
+export const SaveFileOutput = obj({
+  kind: union([lit("saved"), lit("conflict"), lit("missing"), lit("failed")]),
+  /** What the file says, on a conflict. */
+  text: str(),
+  stamp: str(),
+  error: str(),
 });
 // Only the signed-in person's own shelf. No agent tick, prompt or worker tools.
 export const Library = marginalia.thing("library", {
   version: 1,
   seed: { name: "Marginalia", input: {} },
   input: obj({}),
-  state: { entries: listOf(Entry) },
+  state: { entries: listOf(Entry), folders: listOf(FolderView), links: listOf(LinkView) },
   methods: {
     review: method(ReviewInput, ReviewOutput),
     discuss: method(DiscussInput, DiscussOutput),
@@ -148,6 +172,20 @@ export const Library = marginalia.thing("library", {
         followUps: arr(obj({ note: int({ min: 1 }), verdict, comment: str({ max: 700 }), about: str() })),
       }),
     ),
+    openFolder: method(obj({ path: FilePath }), obj({ error: str() })),
+    closeFolder: method(obj({ folder: Id }), nul()),
+    files: method(obj({ folder: Id }), obj({ error: str(), files: arr(str()), more: bool() })),
+    openFile: method(
+      obj({ folder: Id, file: FilePath }),
+      obj({ error: str(), manuscript: nullable(Manuscript) }),
+    ),
+    /** Looks at a manuscript's file; `stamp` is the version seen last. A renamed or moved file is followed. */
+    peekFile: method(obj({ id: Id, stamp: str() }), PeekOutput),
+    /** Writes the file, only while it still says `expected`; null makes it again where it was. */
+    saveFile: method(obj({ id: Id, expected: nullable(FileText), text: FileText }), SaveFileOutput),
+    /** Makes a new file for a manuscript that has none. */
+    placeFile: method(obj({ id: Id, folder: Id, file: FilePath, text: FileText }), obj({ error: str() })),
+    unlinkFile: method(obj({ id: Id }), nul()),
     engine: method(obj({}), obj({ model: ModelRef, models: arr(ModelRef), error: str() })),
     choose: method(ModelRef, bool()),
     usage: method(obj({ since: EpochMs }), obj({ totals: arr(UseView), recent: arr(UseView) })),
@@ -166,6 +204,16 @@ export const Library = marginalia.thing("library", {
       atLeast: editor,
       gives: [
         "entries",
+        "folders",
+        "links",
+        "openFolder",
+        "closeFolder",
+        "files",
+        "openFile",
+        "peekFile",
+        "saveFile",
+        "placeFile",
+        "unlinkFile",
         "open",
         "create",
         "save",

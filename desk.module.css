@@ -875,3 +875,37 @@
   margin-block: -8px 6px;
   background: var(--bg);
 }
+
+.desk .save[data-unsaved="true"] {
+  color: var(--green);
+  background: #dfeee7;
+  font-weight: 600;
+}
+.kicker .path {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
+  font-weight: 500;
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.fileProblem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 8px 4%;
+  background: #fbecd0;
+  color: #5f4410;
+  font-size: 13px;
+}
+.fileProblem span {
+  flex: 1 1 300px;
+}
+.desk .fileProblem button {
+  font-weight: 600;
+  color: #5f4410;
+  border: 1px solid #dcc391;
+  padding: 5px 10px;
+}

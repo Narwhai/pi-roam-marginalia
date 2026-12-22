@@ -174,17 +174,20 @@ function render(n: Rich) {
 // Patch individual prose leaves without touching formatting delimiters. Discard the
 // candidate unless parsing and normalizing it yields exactly the intended rich block.
 function patch(before: Rich, after: Rich, value: string, normalize: (n: Rich) => Rich) {
-  if (!["Paragraph", "Heading"].includes(before.type) || before.type !== after.type) return;
-  const left = before.content ?? [],
-    right = after.content ?? [];
-  if (left.length !== right.length) return;
+  // The same structure with other words in it: a paragraph, or a list or quote with all of its items.
+  const texts = (n: Rich): Rich[] => (n.type === "Text" ? [n] : (n.content ?? []).flatMap(texts));
+  const shape = (n: Rich) => JSON.stringify(n, (key, v) => (v?.type === "Text" ? { ...v, param: "" } : v));
+  if (before.type === "CodeBlock" || shape(before) !== shape(after)) return;
+  const left = texts(before),
+    right = texts(after);
   const edits: { at: number; end: number; value: string }[] = [];
   for (const [i, c] of left.entries()) {
-    if (c.type !== "Text" || right[i].type !== "Text" || c.param === right[i].param) continue;
+    if (c.param === right[i].param) continue;
     const at = value.indexOf(c.param);
     if (at < 0 || value.lastIndexOf(c.param) !== at) return;
     edits.push({ at, end: at + c.param.length, value: right[i].param });
   }
+  edits.sort((a, b) => a.at - b.at);
   if (!edits.length) return;
   for (const edit of edits.reverse()) value = value.slice(0, edit.at) + edit.value + value.slice(edit.end);
   try {

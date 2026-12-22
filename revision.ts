@@ -31,7 +31,7 @@ export const importedVersion = "import";
 export type Version = {
   version: string;
   at: number;
-  kind: "review" | "saved" | "import";
+  kind: "review" | "saved" | "import" | "opened" | "file" | "replaced";
   words: number;
   /** A review only: what it added, and what it said of the whole against `comparedWith`. */
   review: {
@@ -44,10 +44,18 @@ export type Version = {
     cost?: number;
   } | null;
 };
+const kinds: Record<Version["kind"], string> = {
+  review: "Reviewed",
+  saved: "Saved",
+  import: "As imported",
+  opened: "File as opened",
+  file: "Saved to file",
+  replaced: "File before you replaced it",
+};
 export const versionName = ({ kind, at }: Pick<Version, "kind" | "at">) =>
   kind === "import"
-    ? "As imported"
-    : `${kind === "review" ? "Reviewed" : "Saved"} ${new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
+    ? kinds.import
+    : `${kinds[kind]}${kind === "replaced" || kind === "opened" ? "," : ""} ${new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
 
 type NoteLike = Range & {
   id: number;
