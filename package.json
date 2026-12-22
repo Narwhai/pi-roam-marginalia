@@ -1,0 +1,44 @@
+{
+  "name": "pi-roam-marginalia",
+  "version": "0.4.1",
+  "description": "Personal writing library with Wordgard, on-demand editorial reviews and conversations, margin notes and Markdown import and export.",
+  "scripts": {
+    "test": "npm run build && node test.mjs && node --experimental-strip-types test-review.mjs",
+    "build": "node build.mjs",
+    "check": "tsc -p . && pi-roam plugin check .",
+    "test:pi": "node pi-test.mjs",
+    "test:reviews": "node review-pi-test.mjs && node talk-pi-test.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "dependencies": {
+    "diff": "^9.0.0",
+    "mdast-util-from-markdown": "^2.1.0",
+    "mdast-util-gfm": "^3.1.0",
+    "mdast-util-to-markdown": "^2.2.6",
+    "micromark-extension-gfm": "^3.0.0",
+    "wordgard": "^0.8.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.64.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.3"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.10.0"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-roam": {
+      "optional": true
+    }
+  },
+  "exports": {
+    "./contract.ts": "./contract.ts"
+  }
+}

@@ -1,0 +1,352 @@
+.shell {
+  --paper: #fffefa;
+  --ink: #282f2c;
+  --muted: #69756d;
+  --line: #dce2da;
+  --green: #216053;
+  --bg: #eceee9;
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+  position: relative;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+  color-scheme: light;
+}
+.shell * {
+  box-sizing: border-box;
+}
+.main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.sidebar {
+  flex: 0 0 265px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 13px;
+  padding: 0 16px;
+  background: #f6f7f3;
+  border-right: 1px solid var(--line);
+  position: relative;
+  z-index: 3;
+}
+.shell[data-closed="true"] .sidebar,
+.scrim {
+  display: none;
+}
+.brand,
+.bottom,
+.books section > div,
+.filters,
+.notice,
+.empty > div,
+.empty section > div,
+.modal footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.brand,
+.bottom,
+.empty > div {
+  justify-content: space-between;
+  min-height: 68px;
+  border-bottom: 1px solid var(--line);
+}
+.brand,
+.empty > div {
+  font:
+    600 24px Georgia,
+    serif;
+  color: var(--green);
+  letter-spacing: -0.7px;
+}
+.sidebar button,
+.empty button,
+.modal button,
+.notice button {
+  color: inherit;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  padding: 8px;
+  font:
+    500 13px system-ui,
+    sans-serif;
+}
+.sidebar button:hover,
+.empty button:hover,
+.modal button:hover,
+.notice button:hover {
+  background: #e3eae2;
+  color: var(--green);
+}
+.shell .primary,
+.shell .primary:hover {
+  color: white;
+  background: var(--green);
+  padding: 11px 14px;
+}
+.shell .primary:hover {
+  filter: brightness(1.1);
+}
+.shell .toggle,
+.brand button {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px;
+  color: var(--green);
+}
+.shell .title {
+  max-width: 46%;
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  font-size: 15px;
+  margin-right: auto;
+  display: block;
+}
+.shell .star {
+  font-size: 20px;
+  color: var(--green);
+  line-height: 1;
+}
+.sidebar input,
+.modal input {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font:
+    14px system-ui,
+    sans-serif;
+  color: var(--ink);
+  padding: 9px 10px;
+  width: 100%;
+  min-width: 0;
+  outline-color: var(--green);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.filters {
+  gap: 2px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.filters button {
+  padding: 7px 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.filters button[aria-pressed="true"] {
+  color: var(--green);
+  background: #dde8df;
+  font-weight: 650;
+}
+.books {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.books h3 {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  margin: 14px 9px 7px;
+}
+.books p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 12px 9px;
+}
+.books section > div {
+  border-radius: 8px;
+  gap: 2px;
+  margin: 2px 0;
+  padding-right: 3px;
+}
+.books section > div:hover {
+  background: #ebefe9;
+}
+.books section > div[data-picked="true"] {
+  background: #dfeae2;
+  color: #194d40;
+}
+.books .row {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  text-align: left;
+}
+.books .row strong {
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 550;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  max-width: 100%;
+}
+.books .row small,
+.bottom span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+.books .more {
+  font-size: 12px;
+  color: var(--muted);
+}
+.bottom {
+  border-top: 1px solid var(--line);
+  border-bottom: none;
+  min-height: 52px;
+}
+.empty {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.empty > div {
+  background: var(--paper);
+  justify-content: flex-start;
+  padding: 0 4%;
+  font-size: 20px;
+}
+.empty section {
+  text-align: center;
+  margin: auto;
+  padding: 36px 14px 80px;
+}
+.empty h1 {
+  font:
+    42px/1.1 Georgia,
+    serif;
+  letter-spacing: -1px;
+  margin: 16px 0;
+  color: var(--ink);
+}
+.empty p {
+  margin: 10px 0 26px;
+  color: var(--muted);
+}
+.empty section > div {
+  justify-content: center;
+  gap: 12px;
+}
+.empty .mark {
+  background: #23594f;
+  color: white;
+  font:
+    36px Georgia,
+    serif;
+  width: 53px;
+  height: 59px;
+  clip-path: polygon(0 0, 100% 0, 100% 77%, 50% 100%, 0 77%);
+  margin: auto;
+  padding-bottom: 6px;
+}
+.modal dialog {
+  font:
+    14px system-ui,
+    sans-serif;
+  width: min(440px, 94%);
+}
+.modal label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  margin: 20px 0 0;
+}
+.modal input {
+  display: block;
+  margin-top: 7px;
+}
+.modal footer {
+  margin-top: 24px;
+}
+.modal footer > :first-child {
+  margin-right: auto;
+}
+.modal button:disabled {
+  opacity: 0.6;
+}
+.modal p {
+  color: #9c4d34;
+}
+.notice {
+  background: #fff3d9;
+  color: #634824;
+  padding: 6px 18px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.notice button {
+  text-decoration: underline;
+}
+@media (max-width: 960px) {
+  .sidebar {
+    display: none;
+  }
+  .shell[data-drawer="true"] .sidebar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    display: flex;
+    width: min(295px, 90%);
+  }
+  .scrim {
+    position: absolute;
+    inset: 0;
+    display: block;
+    background: #18292055;
+    z-index: 2;
+    border: 0;
+  }
+  .shell .title {
+    max-width: unset;
+  }
+}
+@media (max-width: 600px) {
+  .shell .title {
+    flex-basis: 60%;
+  }
+  .shell .star {
+    margin-right: 0;
+  }
+  .shell .toggle {
+    padding: 4px;
+  }
+}
+
+.quick {
+  display: flex;
+  align-items: center;
+}
+@media (min-width: 961px) {
+  .shell[data-closed="false"] .toggle,
+  .shell[data-closed="false"] .quick {
+    display: none;
+  }
+}

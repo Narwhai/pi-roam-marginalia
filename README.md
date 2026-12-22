@@ -1,0 +1,56 @@
+# Marginalia
+
+A personal writing library for Pi Roam. Open **Switch app → Marginalia** (`roman.marginalia.app`). The registered library lives in Global and requires Editor or above. Only signed-in people can use its methods. The authenticated person's ID partitions the table on Pi; it is not supplied by the page. Manuscripts are rows in this personal library, not shared workspace documents. Nothing runs automatically while you write. The model never has a manuscript write operation.
+
+## On-demand editorial review
+
+**Review** opens a dialog; nothing is sent to a model until **Start review**. Select some text first for a targeted review, or choose the entire manuscript. Pick the focus areas, optionally describe your intention or ask a question, and expand **Preview text to send** to check the scope. The first release reviews up to 24,000 characters / 400 passages per request. The English sentence splitter uses original Wordgard positions. The writing brief is included. Frontmatter, link destinations, existing notes and replies aren't. Code blocks, literal/unsupported blocks and paragraphs containing inline code are skipped. Visible prose and your question may still contain private information.
+
+- For Pi owners only: uses the local `~/.local/bin/pi` CLI on the Pi server and its `openai-codex/gpt-6-luna` sign-in, **not** a Pi Roam chat session. Check readiness with `pi auth check --provider openai-codex --model gpt-6-luna`. The adapter starts in an empty temporary directory, with no tools, MCP, context files, extensions, skills or saved session. `--offline` disables startup network checks; the actual requests go to OpenAI, subject to account usage limits and provider policies.
+- The model gets numbered passages, focus and question. If there are proposed comments, a second fresh request to the same model receives the same input plus proposed comments and can only approve or reject each one. The server checks format and passage IDs and drops unapproved output. This reduces risk but model judgments may be wrong. The reviewer can explain mechanical corrections, not write or choose expressions for you. There is no auto-apply. Technical feedback isn't external fact-checking.
+- Up to six approved notes appear in the margin. They save with the manuscript, never in exported Markdown. Editing, changing manuscripts or **Stop review** discards pending feedback. Cancellation cannot retract text already sent. Changes from another tab are protected by revision checks. There is no background re-review.
+
+## Writing brief
+
+**Brief** holds up to four short answers per manuscript: audience, purpose, what must survive editing, and what is deliberate about the voice. It is saved with the manuscript, included in every review and conversation, and never exported.
+
+## Conversations
+
+Open any note, the editor's or your own. It has two branches: **Conversation** with the editor, and **Private notes** to yourself.
+
+- **Ask editor** saves the question, then sends the note, its current passage (and the original if it changed), up to about 1,500 characters of prose either side, the brief and the thread's sent messages. The server builds this from the saved manuscript. Very long threads send only the latest messages, about 12,000 characters. A second call lists any wording the answer supplies for the manuscript; the server withholds the answer unless every listed phrase is already in the writer's own text. Like any model check, it can miss things.
+- **Private notes** are listed apart from the conversation and never sent. Every reply written before v0.4 is private.
+- You can keep writing while the editor answers. An answer about wording that has since changed is marked. **Stop**, an error, a withheld answer or a restart leaves the question in place with **Try again**; nothing is re-sent on its own.
+- One review or question runs at a time. Resolve a note to end its conversation; reopen it to continue.
+- Reviews do not read existing threads yet, and the editor does not compare whole revisions.
+
+
+## Library
+
+- Create a manuscript, or import a UTF-8 `.md` file up to 300 KB. Type an optional collection name to group manuscripts. Use the title or the ••• menu to rename, change collection or archive. Find archived drafts under Archive and restore them there. The star toggles a favourite; search matches titles and collections.
+- A sidebar button collapses the library and the top bar brings it back. On phones the library opens over the editor. The last manuscript and collapse preference are kept on this device.
+- Select text, press **＋ Note**, then click a highlight to reply. The original quote stays in the thread if you change the passage. Resolve and reopen from the Resolved tab. **Hide notes** hides annotations while writing. Deleting the entire passage can detach a thread. Moves and undo after deletion do not guarantee reattachment.
+- Changes to the manuscript and notes autosave to Pi, or press Ctrl/Cmd+S. Wait for **Saved to Pi** before closing. A local page slot holds pending edits for recovery. Concurrent changes aren't merged: a stale save is rejected. Save your version as a new manuscript or reload Pi’s copy. The storage limit is 2,097,152 characters per serialized draft including the original Markdown, rich text and notes.
+- **Export .md** previews changes against the imported source; **Download copy** downloads just the manuscript. Imports are copies; no direct filesystem/vault sync. Markdown downloads do not back up the threads.
+
+## Standalone preview
+
+`dist/index.html` remains a separate single-draft development preview with a sample essay and simulated notes. It uses browser local storage only. There is no automated migration: export Markdown and import it in Pi to copy your text. The preview and Pi do not share data.
+
+## Editing
+
+Use the block picker for paragraphs, headings 1–6 and code blocks. Ctrl+Alt+1 through 6 applies headings, Ctrl+Alt+0 restores paragraph text and Ctrl+Alt+7 applies a code block. Ctrl+Shift+7, 8 and 9 toggle numbered lists, bullets and block quotes, respectively. On macOS use Command for Ctrl and Option for Alt. The keyboard button lists the shortcuts. At the start of a paragraph Wordgard also supports Markdown prefixes followed by a space, such as `##`, `-`, `1.` and `>`.
+
+## Markdown experiment
+
+`markdown.ts` parses Markdown and GFM. Standard prose, headings, basic marks, simple links, quotes and lists become rich text. Frontmatter is retained outside the editor. Unsupported blocks such as fenced code, tables, task lists, raw HTML, Obsidian callouts and paragraphs with wikilinks are handled as literal text rather than rendered or evaluated. Opening a file does not load referenced images. This is not an Obsidian renderer.
+
+An unmodified document returns the original source. On edits the exporter reuses unchanged blocks. For qualifying prose edits it patches unique text leaves and reparses to verify the result; otherwise the modified block is serialized. Formatting, escaping, spacing and breaks can change, particularly after structural edits, repeated blocks, nested marks or list changes. Re-import checks flag some structural changes but are not proof of losslessness. Inspect the preview before using an export. Notes and highlighting are separate from the manuscript.
+
+## Development
+
+`npm ci --ignore-scripts` then `npm run build` bundles a standalone HTML file. Serve only `dist/` on loopback, e.g. `python3 -m http.server 4178 --bind 127.0.0.1 --directory dist`. `npm test` runs standalone tests with Playwright Chromium installed. `npm run test:pi` uses the Pi CLI to install in a temporary separate Pi, test typing and persistence, then stop and remove that temporary Pi. `npm run check` requires the Pi Roam SDK (here a local link under `node_modules/@earendil-works/pi-roam` to the running release). The plugin checker may warn that the SDK is not a dev dependency. The App ID is `roman.marginalia.app`.
+
+`npm run test:reviews` runs the disposable end-to-end review suite with a fake CLI. `node review-pi-test.mjs --live-synthetic` explicitly opts into real model use on a synthetic fixture (up to two calls; run only with permission).
+
+`node --experimental-strip-types talk-live.mjs --live-synthetic [case…]` checks the conversation policy against the real model on synthetic threads (two calls per case; run only with permission).
