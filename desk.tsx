@@ -8,9 +8,10 @@ import {
   type Talk,
   type Unsent,
 } from "./conversation-ui.tsx";
-import type { Discuss, Recheck } from "./conversation.ts";
+import type { Discuss, Recheck, RecheckAll } from "./conversation.ts";
 import { History, type Past } from "./history-ui.tsx";
-import { standing, verdicts } from "./revision.ts";
+import { followLimit, revisedNotes, standing, verdicts } from "./revision.ts";
+import { modelName, providerName } from "./engine.ts";
 import type { Engine } from "./engine-ui.tsx";
 import { ReviewForm, useReview } from "./review-ui.tsx";
 import type { Reviewer } from "./review.ts";
@@ -210,6 +211,77 @@ function Card({
     </article>
   );
 }
+/** What can be done with several notes at once: check every revision, and put away what is settled. */
+function Bulk({
+  talk,
+  notes,
+  textOf,
+  close,
+}: {
+  talk: Talk;
+  notes: Note[];
+  textOf: (note: Note) => string;
+  close: (ids: number[], closed: boolean) => void;
+}) {
+  const [resolved, setResolved] = useState<number[]>([]);
+  const revised = revisedNotes(notes, textOf).length;
+  const settled = notes
+    .filter((n) => !n.closed && standing(n, n.detached ? "" : textOf(n)) === "settled")
+    .map((n) => n.id);
+  const undoable = resolved.filter((id) => notes.some((n) => n.id === id && n.closed));
+  const now = Math.min(revised, followLimit);
+  const running = talk.pending === "all";
+  if (!running && !revised && !settled.length && !talk.outcome && !undoable.length) return null;
+  return (
+    <div className={s.bulk}>
+      {running ? (
+        <p role="status">
+          The editor is reading your revisions… <button onClick={talk.stop}>Stop</button>
+        </p>
+      ) : (
+        <>
+          {revised > 0 && (
+            <button disabled={talk.busy} onClick={() => talk.recheckAll(now)}>
+              Check {now < revised ? `${now} of ${revised}` : revised}{" "}
+              {revised === 1 ? "revision" : "revisions"}
+            </button>
+          )}
+          {settled.length > 0 && (
+            <button
+              data-settled
+              onClick={() => {
+                close(settled, true);
+                setResolved(settled);
+              }}
+            >
+              ✓ Resolve {settled.length} settled
+            </button>
+          )}
+          {talk.outcome && <p role="status">{talk.outcome}</p>}
+          {undoable.length > 0 && (
+            <p>
+              {undoable.length} {undoable.length === 1 ? "note" : "notes"} resolved.{" "}
+              <button
+                onClick={() => {
+                  close(undoable, false);
+                  setResolved([]);
+                }}
+              >
+                {undoable.length === 1 ? "Reopen it" : "Reopen them"}
+              </button>
+            </p>
+          )}
+          {revised > 0 && (
+            <small>
+              Checking sends the notes you revised, their passages, nearby text, conversations and your brief
+              to {modelName(talk.model.id)} at {providerName(talk.model.provider)}. It looks for nothing new.
+            </small>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
 export function Desk({
   storage,
   library,
@@ -222,6 +294,7 @@ export function Desk({
     review: Reviewer;
     discuss: Discuss;
     recheck: Recheck;
+    recheckAll: RecheckAll;
     past: Past;
     engine: Engine;
   };
@@ -247,6 +320,7 @@ export function Desk({
     style.replaceSync(paperCSS);
     root.adoptedStyleSheets = [style];
     const parent = document.createElement("div");
+    parent.className = "mount";
     root.appendChild(parent);
     let live = true;
     const refresh = (persist: boolean) => {
@@ -336,7 +410,14 @@ export function Desk({
       open("history");
     },
   );
-  const talk = useTalk(editor, library?.discuss, library?.recheck, library?.engine.model, review.pending);
+  const talk = useTalk(
+    editor,
+    library?.discuss,
+    library?.recheck,
+    library?.recheckAll,
+    library?.engine.model,
+    review.pending,
+  );
   const replace = (note: Note) => doc?.setNotes(notes.map((n) => (n.id === note.id ? note : n)));
   const swap = (next: Draft) => {
     if (
@@ -511,6 +592,16 @@ export function Desk({
                   Resolved · {notes.filter((n) => n.closed).length}
                 </button>
               </div>
+              {talk && doc && !closed && (
+                <Bulk
+                  talk={talk}
+                  notes={notes}
+                  textOf={(n) => doc.wg.state.doc.textContent(n)}
+                  close={(ids, closed) =>
+                    doc.setNotes(doc.notes().map((n) => (ids.includes(n.id) ? { ...n, closed } : n)))
+                  }
+                />
+              )}
               <section ref={rail} className={s.rail}>
                 {!visible.length && (
                   <p>

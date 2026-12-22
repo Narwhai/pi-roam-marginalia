@@ -1,7 +1,7 @@
 import type { Model } from "./engine.ts";
 import type { Rich } from "./markdown.ts";
 import { capture, type Range } from "./review.ts";
-import { lastSeen, type Verdict } from "./revision.ts";
+import { type FollowUp, lastSeen, type Verdict } from "./revision.ts";
 
 // A plain string is a private note, including every reply written before v0.4. Never send one to a model.
 export type Message = {
@@ -31,6 +31,8 @@ export type Thread = { body: string; review?: unknown; original: string; detache
 export type DiscussRequest = { model: Model; note: number; question: string };
 export type DiscussResult = { error: string; reply: string; about: string };
 export type RecheckResult = DiscussResult & { verdict: Verdict | "" };
+export type RecheckAllResult = { error: string; followUps: FollowUp[] };
+export type RecheckAll = (request: { model: Model }, signal: AbortSignal) => Promise<RecheckAllResult>;
 export type Recheck = (
   request: { model: Model; note: number },
   signal: AbortSignal,
@@ -95,7 +97,7 @@ export function conversationOf(replies: Reply[], limit: number) {
 }
 
 /** What one question sends: the thread without private notes, its passage, and a little text either side. */
-export function threadInput(doc: Rich, note: Thread, brief: Brief | undefined) {
+export function threadInput(doc: Rich, note: Thread, brief: Brief | undefined, limit = threadLimit) {
   const current = note.detached ? "" : textAt(doc, note);
   const before: string[] = [],
     after: string[] = [];
@@ -121,7 +123,7 @@ export function threadInput(doc: Rich, note: Thread, brief: Brief | undefined) {
     );
     before.reverse();
   }
-  const { conversation, omitted } = conversationOf(note.replies, threadLimit);
+  const { conversation, omitted } = conversationOf(note.replies, limit);
   const seen = lastSeen(note);
   return {
     about: current || note.original,

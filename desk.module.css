@@ -814,14 +814,6 @@
   margin-right: 14px;
 }
 
-.desk div.since > label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  margin: 14px 0;
-}
 .desk .card[data-standing="settled"] {
   --accent: #2c7a59;
   --wash: #2c7a59;
@@ -839,4 +831,47 @@
 }
 .card[data-standing="settled"] :is(.reply, .fork) {
   background: #ffffffb8;
+}
+
+.bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.bulk p {
+  margin: 0;
+  flex-basis: 100%;
+}
+.bulk small {
+  flex-basis: 100%;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.desk .bulk button {
+  border: 1px solid #b9cfc3;
+  background: var(--paper);
+  color: var(--green);
+  padding: 6px 12px;
+}
+.desk .bulk p button {
+  border: none;
+  background: none;
+  padding: 0 4px;
+}
+.desk .bulk button[data-settled] {
+  background: #e4f4ea;
+  border-color: #9fcdb3;
+}
+
+.bulk {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 0;
+  margin-block: -8px 6px;
+  background: var(--bg);
 }

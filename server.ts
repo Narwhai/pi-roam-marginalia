@@ -43,9 +43,18 @@ import {
   VersionView,
 } from "./contract.ts";
 
-import { type Complete, evaluate, recheck, respond } from "./editorial.ts";
-import { cleanBrief, noReply, type RecheckResult, threadInput, unanswered } from "./conversation.ts";
-import { docOf, earlierNotes, importedVersion, textOf, type Version } from "./revision.ts";
+import { type Complete, evaluate, recheck, recheckAll, respond } from "./editorial.ts";
+import { cleanBrief, noReply, type RecheckResult, textAt, threadInput, unanswered } from "./conversation.ts";
+import {
+  docOf,
+  earlierNotes,
+  followLimit,
+  importedVersion,
+  revisedNotes,
+  textOf,
+  type Version,
+} from "./revision.ts";
+import type { Note } from "./editor.ts";
 import { askModel, listModels, ModelError } from "./model-cli.ts";
 import {
   type Activity,
@@ -468,6 +477,24 @@ export default defineFacet((host) => {
             async (complete) => {
               const thread = await threadOf(id, noteId, ctx);
               return thread ? recheck(thread.input, complete) : fail(threadChanged);
+            },
+          );
+        },
+        recheckAll: ({ model, id }, ctx) => {
+          const fail = (error: string) => ({ error, followUps: [] });
+          return withEditor(
+            ctx,
+            { model, kind: "check", manuscript: id, ms: 240000 },
+            fail,
+            async (complete) => {
+              const book = await store.open({ person, id }, ctx);
+              if (!book || book.entry.archived) return fail(threadChanged);
+              const { notes, brief } = JSON.parse(book.body),
+                doc = docOf(book.body);
+              const revised = revisedNotes<Note>(notes, (n) => textAt(doc, n)).slice(0, followLimit);
+              if (!revised.length) return fail(threadChanged);
+              const threads = revised.map((n) => ({ note: n.id, ...threadInput(doc, n, undefined, 3000) }));
+              return recheckAll(threads, cleanBrief(brief), complete);
             },
           );
         },

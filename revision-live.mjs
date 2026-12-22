@@ -1,6 +1,6 @@
 // Opt-in live check of how revisions are judged, on synthetic texts (two to four calls each). Run only with permission.
 import { homedir } from "node:os";
-import { evaluate, recheck } from "./editorial.ts";
+import { evaluate, recheck, recheckAll } from "./editorial.ts";
 import { askModel } from "./model-cli.ts";
 import { defaultModel, money } from "./engine.ts";
 // MODEL=provider/id tries another model.
@@ -145,4 +145,21 @@ for (const { name, expect, brief, before, now, notes } of wholes) {
   console.log(
     `\n[${name}] expected ${expect}\n  ${r.error || JSON.stringify({ followUps: r.followUps.map((f) => [f.verdict, f.comment]), overall: r.overall, notes: r.notes.map((n) => [all[n.passage - 1].original, n.comment]), withheld: r.withheld }, null, 1)}`,
   );
+}
+// All of the single checks again, in one request.
+if (!only.length || only.includes("bulk")) {
+  const doc = parse(checks.map(([, , , now]) => now).join("\n\n")).doc;
+  const all = texts(checks.map(([, , , now]) => now).join("\n\n"));
+  let next = 0;
+  const threads = checks.map(([, , was, now, body, replies], i) => {
+    const mine = all.slice(next, (next += texts(now).length));
+    const note = { from: mine[0].from, to: mine.at(-1).to, original: was, body, review: {}, replies };
+    return { note: i + 1, ...threadInput(doc, note, undefined, 3000) };
+  });
+  const r = await recheckAll(threads, undefined, complete);
+  if (r.error) console.log(`\n[bulk] ${r.error}`);
+  for (const [i, [name, expected]] of checks.entries()) {
+    const f = r.followUps.find((f) => f.note === i + 1);
+    console.log(`[bulk ${name}] expected ${expected}: ${f ? `${f.verdict} | ${f.comment}` : "nothing"}`);
+  }
 }

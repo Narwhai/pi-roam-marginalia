@@ -1,0 +1,98 @@
+.picker {
+  margin: 14px 0;
+  font-size: 13px;
+}
+.current {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.picker .current button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  font:
+    500 13px system-ui,
+    sans-serif;
+  color: var(--ink);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+.picker .current button:hover:not(:disabled),
+.picker .current button[aria-expanded="true"] {
+  border-color: var(--green);
+  background: white;
+  color: var(--ink);
+}
+.picker small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.list {
+  margin-top: 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: white;
+  overflow: hidden;
+}
+.picker .list input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 10px;
+  font:
+    14px system-ui,
+    sans-serif;
+  color: var(--ink);
+  background: white;
+  outline: none;
+  height: auto;
+}
+.picker .list ul {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  max-height: 230px;
+  overflow: auto;
+}
+.list li {
+  font-size: 13px;
+}
+.group {
+  padding: 8px 8px 3px;
+  color: var(--muted);
+  font-size: 11px !important;
+  font-weight: 600;
+}
+.option {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.option[data-on="true"] {
+  background: #dfeee7;
+}
+.option[aria-selected="true"] {
+  color: var(--green);
+  font-weight: 600;
+}
+.list p {
+  margin: 0;
+  padding: 12px;
+  color: var(--muted);
+}

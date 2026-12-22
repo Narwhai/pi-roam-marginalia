@@ -1,6 +1,8 @@
+// Wordgard names its element wordgard-editor-1 and so on when another copy of it is already on the page, as after a
+// live update of this plugin: match it by its place, never by that name.
 export const paperCSS = `
-:host wordgard-editor,:host wg-scroller{background:transparent;color:inherit;border:none;outline:none;overflow:visible;height:auto;display:block;box-shadow:none}
-:host wordgard-editor.wg-focused,:host wg-content:focus{outline:none}
+:host .mount>*,:host wg-scroller{background:transparent;color:inherit;border:none;outline:none;overflow:visible;height:auto;display:block;box-shadow:none}
+:host .mount>.wg-focused,:host wg-content:focus{outline:none}
 :host wg-content{outline:none;min-height:50vh;display:block;padding:0;white-space:pre-wrap;font:20px/1.72 Georgia,'Times New Roman',serif;letter-spacing:.01em;color:var(--ink);caret-color:var(--green);overflow-wrap:anywhere}
 :host wg-content p{margin:0 0 1.12em}:host wg-content :is(h1,h2,h3,h4,h5,h6){font-family:Georgia,serif;font-weight:500;color:var(--ink);letter-spacing:-.035em;line-height:1.17;margin:1.3em 0 .6em;text-wrap:balance}:host wg-content h1{font-size:clamp(37px,4.5vw,52px);margin-bottom:.64em}:host wg-content h2{font-size:32px}:host wg-content h3{font-size:25px}:host wg-content h4{font-size:22px;font-weight:600}:host wg-content h5{font-size:20px;font-weight:600;font-style:italic}:host wg-content h6{font-size:17px;font-weight:600;letter-spacing:.02em}
 :host wg-content>:first-child{margin-top:0}

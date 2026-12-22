@@ -63,7 +63,9 @@ export const lastSeen = (note: Pick<NoteLike, "original" | "replies">) =>
   messagesOf(note.replies).findLast((m) => m.by === "editor" && m.about !== undefined)?.about ??
   note.original;
 
-const followLimit = 20;
+const isShared = (n: Pick<NoteLike, "review" | "replies">) => !!n.review || messagesOf(n.replies).length > 0;
+/** How many notes one request judges. */
+export const followLimit = 20;
 const earlierLimit = 40;
 const roomFor = 24000;
 /**
@@ -72,9 +74,7 @@ const roomFor = 24000;
  */
 export function earlierNotes(doc: Rich, notes: readonly NoteLike[], range: Range | null) {
   const shared = notes.filter(
-    (n) =>
-      (n.review || messagesOf(n.replies).length) &&
-      (!range || (!n.detached && n.from < range.to && n.to > range.from)),
+    (n) => isShared(n) && (!range || (!n.detached && n.from < range.to && n.to > range.from)),
   );
   let room = roomFor;
   const kept: { id: number; from: number; open: boolean; about: string; wire: object }[] = [];
@@ -115,4 +115,19 @@ export const textOf = (doc: Rich) => textAt(doc, { from: 0, to: Number.MAX_SAFE_
 export function standing(note: Pick<NoteLike, "replies" | "detached">, current: string): Verdict | undefined {
   const said = messagesOf(note.replies).findLast((m) => m.verdict);
   return said?.verdict && (note.detached ? said.removed : said.about === current) ? said.verdict : undefined;
+}
+
+/** Whether the passage differs from what the editor last spoke about, so that a check has something to say. */
+export const isRevised = (note: Pick<NoteLike, "original" | "replies" | "detached">, current: string) =>
+  current !== lastSeen(note) && !(note.detached && messagesOf(note.replies).some((m) => m.removed));
+/** The open notes a check of all revisions covers. Like a review, it leaves out notes never shared with the editor. */
+export const revisedNotes = <N extends NoteLike>(notes: readonly N[], textOfNote: (note: N) => string) =>
+  notes.filter((n) => !n.closed && isShared(n) && isRevised(n, n.detached ? "" : textOfNote(n)));
+/** "2 settled, 1 better." */
+export function tallyOf(followUps: readonly Pick<FollowUp, "verdict">[]) {
+  const parts = (Object.keys(verdicts) as Verdict[]).flatMap((v) => {
+    const n = followUps.filter((f) => f.verdict === v).length;
+    return n ? [`${n} ${verdicts[v].toLowerCase()}`] : [];
+  });
+  return parts.length ? `${parts.join(", ")}.` : "";
 }

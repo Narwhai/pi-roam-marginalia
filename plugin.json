@@ -1,6 +1,6 @@
 {
   "name": "roman.marginalia",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "title": "Marginalia",
   "description": "Personal writing library with Wordgard, on-demand editorial reviews and re-reviews, conversations, version history, and Markdown import and export."
 }

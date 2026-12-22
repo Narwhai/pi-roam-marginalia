@@ -362,6 +362,39 @@ console.log(
   for (const bad of ['{"verdict":"ok","reply":"x"}', '{"reply":"x"}', "Narrow now.", '{"verdict":"settled"}'])
     assert.equal((await judge(bad, "[]")).verdict, "");
   assert.equal((await judge('{"verdict":"better","reply":"Try local claim."}', '["local claim"]')).reply, "");
+  // All revisions at once: shared, open and changed notes only.
+  const { revisedNotes, tallyOf } = await import("./revision.ts");
+  const { recheckAll } = await import("./editorial.ts");
+  const { textAt } = await import("./conversation.ts");
+  const own = { ...second, id: 6, original: "Before.", body: "PRIVATE", replies: ["PRIVATE"] };
+  const closed = { ...notes[0], id: 7, closed: true };
+  const gone = { ...notes[4], id: 8, replies: [{ ...ed("Fine.", "Gone text."), removed: true }] };
+  const due = revisedNotes([...notes, own, closed, gone], (n) => textAt(doc, n));
+  assert.deepEqual(
+    due.map((n) => n.id),
+    [1, 5],
+  );
+  const threads = due.map((n) => ({ note: n.id, ...threadInput(doc, n, undefined, 3000) }));
+  const bulk = async (...scripts) =>
+    recheckAll(threads, { purpose: "x" }, async (_p, text) => {
+      assert(!text.includes("PRIVATE"));
+      return scripts.shift();
+    });
+  assert.deepEqual(
+    await bulk(
+      answer([
+        { id: 5, verdict: "settled", comment: "Gone." },
+        { id: 1, verdict: "better", comment: "Try SUPPLIED." },
+      ]),
+      '["SUPPLIED"]',
+    ),
+    { error: "", followUps: [{ note: 5, verdict: "settled", comment: "Gone.", about: "Gone text." }] },
+  );
+  assert((await bulk("nope")).error);
+  assert.equal(
+    tallyOf([{ verdict: "better" }, { verdict: "settled" }, { verdict: "settled" }]),
+    "2 settled, 1 better.",
+  );
   console.log("Re-review input, verdicts, withheld parts, limits and private notes OK");
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   activities,
   amount,
@@ -11,6 +11,7 @@ import {
   type Usage,
   type Use,
 } from "./engine.ts";
+import s from "./engine-ui.module.css";
 
 /** The model the editor runs on, as the library knows it. */
 export type Engine = {
@@ -20,35 +21,115 @@ export type Engine = {
   error?: string;
   choose: (model: Model) => void;
 };
+/** Every word typed has to be in the model's or provider's name, in any order. */
+export function matching(models: Model[], query: string) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return models.filter((m) => {
+    const names = `${keyOf(m)} ${modelName(m.id)} ${providerName(m.provider)}`.toLowerCase();
+    return words.every((word) => names.includes(word));
+  });
+}
 export function ModelPicker({ engine: { model, models, error, choose } }: { engine: Engine }) {
+  const [open, setOpen] = useState(false);
+  const [query, search] = useState("");
+  const [at, move] = useState(0);
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null),
+    list = useRef<HTMLUListElement>(null);
   const missing = !!models && !models.some((m) => keyOf(m) === keyOf(model));
-  const groups = [...new Set((models ?? []).map((m) => m.provider))];
+  const found = useMemo(() => matching(models ?? [], query), [models, query]);
+  useEffect(() => {
+    list.current?.querySelector('[data-on="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [at, open, query]);
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+  };
+  const pick = (next: Model | undefined) => {
+    if (!next) return;
+    choose(next);
+    close();
+  };
   return (
-    <>
-      <label>
-        Model
-        <select
-          value={keyOf(model)}
-          disabled={!models}
-          onChange={(e) => {
-            const next = models!.find((m) => keyOf(m) === e.target.value);
-            if (next) choose(next);
+    <div className={s.picker}>
+      <div className={s.current}>
+        <span id={`${id}-label`}>Model</span>
+        <button
+          ref={button}
+          type="button"
+          disabled={!models?.length}
+          aria-expanded={open}
+          aria-labelledby={`${id}-label ${id}-now`}
+          onClick={() => {
+            if (open) return close();
+            search("");
+            move(
+              Math.max(
+                0,
+                models!.findIndex((m) => keyOf(m) === keyOf(model)),
+              ),
+            );
+            setOpen(true);
           }}
         >
-          {(!models || missing) && <option value={keyOf(model)}>{model.id}</option>}
-          {groups.map((provider) => (
-            <optgroup key={provider} label={providerName(provider)}>
-              {models!
-                .filter((m) => m.provider === provider)
-                .map((m) => (
-                  <option key={keyOf(m)} value={keyOf(m)}>
-                    {m.id}
-                  </option>
-                ))}
-            </optgroup>
-          ))}
-        </select>
-      </label>
+          <span id={`${id}-now`}>
+            {modelName(model.id)} <small>{providerName(model.provider)}</small>
+          </span>
+          <span aria-hidden="true">{open ? "▴" : "▾"}</span>
+        </button>
+      </div>
+      {open && (
+        <div className={s.list}>
+          <input
+            autoFocus
+            role="combobox"
+            aria-label="Search models"
+            aria-expanded="true"
+            aria-controls={`${id}-list`}
+            aria-activedescendant={found[at] ? `${id}-${at}` : undefined}
+            placeholder={`Search ${models!.length} models or providers…`}
+            value={query}
+            onChange={(e) => {
+              search(e.target.value);
+              move(0);
+            }}
+            onKeyDown={(e) => {
+              const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 }[e.key];
+              if (step) move(Math.min(found.length - 1, Math.max(0, at + step)));
+              else if (e.key === "Enter") pick(found[at]);
+              else if (e.key === "Escape") close();
+              else return;
+              // Neither submit the form nor close the dialog around this.
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+          />
+          <ul ref={list} id={`${id}-list`} role="listbox" aria-label="Models">
+            {found.map((m, i) => (
+              <Fragment key={keyOf(m)}>
+                {m.provider !== found[i - 1]?.provider && (
+                  <li className={s.group} role="presentation">
+                    {providerName(m.provider)}
+                  </li>
+                )}
+                <li
+                  id={`${id}-${i}`}
+                  className={s.option}
+                  role="option"
+                  aria-selected={keyOf(m) === keyOf(model)}
+                  data-on={i === at}
+                  onMouseMove={() => move(i)}
+                  onClick={() => pick(m)}
+                >
+                  <span>{modelName(m.id)}</span>
+                  <small>{m.id}</small>
+                </li>
+              </Fragment>
+            ))}
+          </ul>
+          {!found.length && <p>No model matches “{query}”.</p>}
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
       {missing && (
         <p role="alert">
@@ -56,7 +137,7 @@ export function ModelPicker({ engine: { model, models, error, choose } }: { engi
           Choose another model.
         </p>
       )}
-    </>
+    </div>
   );
 }
 

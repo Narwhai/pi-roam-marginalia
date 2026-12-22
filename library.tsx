@@ -462,6 +462,19 @@ export function LibraryApp({ held, access, rows }: Props) {
                 if (r.kind === "failed") return fail("Connection interrupted. Try again.");
                 return r.value;
               },
+              recheckAll: async (request, signal) => {
+                const fail = (error: string) => ({ error, followUps: [] });
+                if (stale || conflict) return fail("This manuscript changed elsewhere. Reload it first.");
+                if (!(await opened.flush()))
+                  return fail("Your revisions aren't saved yet, so nothing was sent.");
+                signal.throwIfAborted();
+                const { id } = opened.entry;
+                const r = await action.overlap((ctx) =>
+                  access.recheckAll({ id, ...request }, withAbortSignal(signal, ctx)),
+                );
+                if (r.kind === "failed") return fail("Connection interrupted. Try again.");
+                return r.value;
+              },
               engine: { ...engine, choose: (model) => void choose(model) },
               past: {
                 list: async (): Promise<Version[]> => {

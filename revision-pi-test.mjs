@@ -58,6 +58,7 @@ const input=JSON.parse(fs.readFileSync(0,'utf8'));
 fs.appendFileSync(${JSON.stringify(log)},JSON.stringify(input)+'\\n');
 let reply;
 if(input.proposed) reply=[];
+else if(input.revised) reply={notes:input.revised.map((n)=>({id:n.id,verdict:/slow/.test(n.passage)?'better':'settled',comment:'Bulk '+n.id}))};
 else if(input.openNotes) reply={notes:input.openNotes.map((n)=>n.passageUnchanged?{id:n.id,verdict:'same',comment:'Nothing moved.'}:{id:n.id,verdict:'better',comment:'Narrower, one step left.'}),overall:input.previous?{improved:'yes',intention:'kept',text:'The claim now fits its evidence.'}:null};
 else if(input.passages) reply=input.earlierNotes?[]:[{passage:1,comment:'Who is everyone?'},{passage:2,comment:'Abrupt?'}];
 else if(input.conversation.at(-1)?.from==='writer') reply={reply:'Answered by '+arg('--model')};
@@ -194,7 +195,21 @@ console.log(JSON.stringify({type:'message_end',message:msg}));`,
   await dialog.locator("[data-total]").getByText("3 requests", { exact: false }).waitFor();
   await dialog.getByText("$0.014", { exact: true }).first().waitFor();
   await dialog.getByRole("row", { name: /^Reviews 2× .* \$0\.010$/ }).waitFor();
-  await dialog.getByLabel("Model").selectOption({ label: "deepseek-v4.1-flash" });
+  // The picker finds a model by words in any order, by keyboard alone, and Escape closes only the list.
+  const picker = dialog.getByRole("button", { name: /^Model / });
+  await picker.click();
+  const box = dialog.getByRole("combobox", { name: "Search models" });
+  assert.equal(await dialog.getByRole("listbox", { name: "Models" }).getByRole("option").count(), 2);
+  await box.fill("nothing like this");
+  await dialog.getByText("No model matches", { exact: false }).waitFor();
+  await box.press("Escape");
+  assert.equal(await box.count(), 0);
+  await picker.click();
+  await p.screenshot({ path: "/tmp/engine-picker.png" });
+  await box.fill("go deep");
+  assert.equal(await dialog.getByRole("listbox", { name: "Models" }).getByRole("option").count(), 1);
+  await box.press("Enter");
+  await dialog.getByRole("button", { name: "Model DeepSeek V4.1 Flash OpenCode Go" }).waitFor();
   await p.screenshot({ path: "/tmp/engine-panel.png" });
   await click("Close");
   await p.reload();
@@ -214,7 +229,47 @@ console.log(JSON.stringify({type:'message_end',message:msg}));`,
   await dialog.getByRole("row", { name: /^DeepSeek V4\.1 Flash · OpenCode Go 2× / }).waitFor();
   await dialog.getByRole("row", { name: /^Conversations 1× / }).waitFor();
   await click("Close");
-  console.log("Model choice, disclosure and usage OK");
+  console.log("Model choice, search, disclosure and usage OK");
+
+  // Every revision checked at once: only the changed notes are sent, and writing goes on meanwhile.
+  await wg.getByText("It ended.").click();
+  await p.keyboard.press("Home");
+  await p.keyboard.press("ArrowRight");
+  await p.keyboard.type("so ");
+  await button("Check 1 revision").waitFor();
+  await wg.getByText("My club likes it a lot.").click();
+  await p.keyboard.press("End");
+  await p.keyboard.press("ArrowLeft");
+  await p.keyboard.type(" slowly");
+  await button("Check 2 revisions").waitFor();
+  await p.screenshot({ path: "/tmp/revision-bulk.png" });
+  const priorCalls = calls().length;
+  await click("Check 2 revisions");
+  await p.getByText("1 settled, 1 better.").waitFor();
+  assert.equal(calls().length, priorCalls + 2);
+  const sent = calls()[priorCalls];
+  assert.deepEqual(sent.revised.map((n) => n.passage).sort(), [
+    "Iso t ended.",
+    "My club likes it a lot slowly.",
+  ]);
+  assert(!("current" in sent));
+  assert.equal(await p.getByRole("button", { name: /^Check \d/ }).count(), 0);
+  // Still in reach far down a long rail.
+  await p.locator("article[data-card]").last().scrollIntoViewIfNeeded();
+  const { y } = await button("✓ Resolve 1 settled").boundingBox();
+  assert(y > 0 && y < 420, `Bulk actions stay visible: ${y}`);
+  await p.screenshot({ path: "/tmp/revision-bulk-scrolled.png" });
+  await click("✓ Resolve 1 settled");
+  await p.getByText("1 note resolved.").waitFor();
+  await p.getByText("Resolved · 1").waitFor();
+  await click("Reopen it");
+  await p.getByText("Resolved · 0").waitFor();
+  await p.locator('article[data-standing="settled"]').waitFor();
+  await p.screenshot({ path: "/tmp/revision-bulk-done.png" });
+  await saved();
+  await p.reload();
+  await p.getByRole("button", { name: "✓ Resolve 1 settled" }).waitFor();
+  console.log("Checking and resolving in bulk, reopening OK");
   assert.deepEqual(errors, []);
 } catch (e) {
   console.log((await p.locator("body").innerText()).slice(0, 1500), calls().length, errors);

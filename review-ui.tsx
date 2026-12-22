@@ -11,15 +11,7 @@ import {
 } from "./review.ts";
 import { BriefSummary } from "./conversation-ui.tsx";
 import { useVersion, useVersions, type Past } from "./history-ui.tsx";
-import {
-  docOf,
-  earlierNotes,
-  followable,
-  lastSeen,
-  verdicts,
-  versionName,
-  type Verdict,
-} from "./revision.ts";
+import { docOf, earlierNotes, followable, lastSeen, tallyOf, versionName } from "./revision.ts";
 import { modelName, money, providerName, type Model } from "./engine.ts";
 import { ModelPicker, type Engine } from "./engine-ui.tsx";
 import s from "./desk.module.css";
@@ -236,9 +228,7 @@ export function ReviewForm({
           )}
         </>
       )}
-      <div className={s.since}>
-        <ModelPicker engine={engine} />
-      </div>
+      <ModelPicker engine={engine} />
       <p>
         Starting a review sends what is listed above, your focus and question to{" "}
         <b>
@@ -363,10 +353,7 @@ export function useReview(
         const first = added[0] ?? followed.find((n, i) => n !== existing[i]);
         if (first) reveal(first.id);
       }
-      const tally = (Object.keys(verdicts) as Verdict[]).flatMap((v) => {
-        const n = result.followUps.filter((f) => f.verdict === v).length;
-        return n ? [`${n} ${verdicts[v].toLowerCase()}`] : [];
-      });
+      const tally = tallyOf(result.followUps);
       const fresh = added.length
         ? `${added.length} review ${added.length === 1 ? "note" : "notes"} added.`
         : result.notes.length
@@ -375,11 +362,11 @@ export function useReview(
             ? ""
             : result.withheld
               ? "No new notes."
-              : tally.length || result.overall
+              : tally || result.overall
                 ? "No new issues flagged."
                 : "Review complete. No issues flagged.";
       setMessage(
-        [tally.length ? `Your open notes: ${tally.join(", ")}.` : "", fresh].filter(Boolean).join(" ") +
+        [tally && `Your open notes: ${tally}`, fresh].filter(Boolean).join(" ") +
           withheld +
           ` Cost about ${money(result.cost)}.`,
       );

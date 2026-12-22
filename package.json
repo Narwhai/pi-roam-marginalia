@@ -1,9 +1,9 @@
 {
   "name": "pi-roam-marginalia",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Personal writing library with Wordgard, on-demand editorial reviews and re-reviews, conversations, version history, and Markdown import and export.",
   "scripts": {
-    "test": "npm run build && node test.mjs && node --experimental-strip-types test-review.mjs",
+    "test": "npm run build && node test.mjs && node frame-test.mjs && node --experimental-strip-types test-review.mjs",
     "build": "node build.mjs",
     "check": "tsc -p . && pi-roam plugin check .",
     "test:pi": "node pi-test.mjs",

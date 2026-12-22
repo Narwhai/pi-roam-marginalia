@@ -9,9 +9,10 @@ import {
   type Discuss,
   type Message,
   type Recheck,
+  type RecheckAll,
   type Reply,
 } from "./conversation.ts";
-import { lastSeen, verdicts } from "./revision.ts";
+import { isRevised, tallyOf, verdicts } from "./revision.ts";
 import { modelName, providerName, type Model } from "./engine.ts";
 import type { Editor, Note } from "./editor.ts";
 import s from "./desk.module.css";
@@ -85,28 +86,33 @@ export function BriefSummary({ brief }: { brief: Brief | undefined }) {
 
 export type Talk = {
   model: Model;
-  /** The note whose question is being answered. */
-  pending: number | null;
+  /** The note whose question is being answered, or all revised ones. */
+  pending: number | "all" | null;
   /** Another request is running, so a new one has to wait. */
   busy: boolean;
   problem: { note: number; text: string } | null;
   ask: (note: Note, question?: string) => void;
   /** Has the editor judge the note against the passage as it is now. */
   recheck: (note: Note) => void;
+  /** The same for every revised note at once, and what came of it. */
+  recheckAll: (count: number) => void;
+  outcome: string;
   stop: () => void;
 };
 export function useTalk(
   editor: RefObject<Editor | null>,
   discuss: Discuss | undefined,
   recheck: Recheck | undefined,
+  recheckAll: RecheckAll | undefined,
   model: Model | undefined,
   reviewing: boolean,
 ): Talk | undefined {
   const active = useRef<AbortController | null>(null);
-  const [pending, setPending] = useState<number | null>(null);
+  const [pending, setPending] = useState<number | "all" | null>(null);
+  const [outcome, setOutcome] = useState("");
   const [problem, setProblem] = useState<Talk["problem"]>(null);
   useEffect(() => () => active.current?.abort(), []);
-  if (!discuss || !recheck || !model) return undefined;
+  if (!discuss || !recheck || !recheckAll || !model) return undefined;
   const append = (id: number, message: Message) => {
     const doc = editor.current;
     if (!doc) return;
@@ -172,6 +178,47 @@ export function useTalk(
       }
     }
   }
+  async function checkAll(count: number) {
+    const target = editor.current;
+    if (!target || active.current || reviewing) return;
+    const control = new AbortController();
+    active.current = control;
+    setPending("all");
+    setProblem(null);
+    setOutcome("");
+    try {
+      const { error, followUps } = await recheckAll!({ model: model! }, control.signal);
+      if (control.signal.aborted || editor.current !== target) return;
+      if (error) return setOutcome(error);
+      const judged = new Map(followUps.map((f) => [f.note, f]));
+      const at = Date.now();
+      target.setNotes(
+        target.notes().map((n) => {
+          const f = judged.get(n.id);
+          if (!f || n.closed) return n;
+          const { comment: text, about, verdict } = f;
+          const removed = n.detached ? { removed: true } : {};
+          return {
+            ...n,
+            replies: [...n.replies, { by: "editor" as const, text, at, about, verdict, ...removed }],
+          };
+        }),
+      );
+      const missing = count - followUps.length;
+      setOutcome(
+        [tallyOf(followUps), missing > 0 && `${missing} got no answer. Check again.`]
+          .filter(Boolean)
+          .join(" "),
+      );
+    } catch {
+      if (!control.signal.aborted) setOutcome("Connection interrupted. Try again.");
+    } finally {
+      if (active.current === control) {
+        active.current = null;
+        setPending(null);
+      }
+    }
+  }
   return {
     model,
     pending,
@@ -179,6 +226,8 @@ export function useTalk(
     problem,
     ask: (note, question) => void ask(note, question),
     recheck: (note) => void check(note),
+    recheckAll: (count) => void checkAll(count),
+    outcome,
     stop: () => {
       active.current?.abort();
       active.current = null;
@@ -202,8 +251,6 @@ export const countsOf = (replies: Reply[]) => {
   const talk = messagesOf(replies).length;
   return { talk, private: replies.length - talk };
 };
-/** An editor's verdict given once the passage was gone. */
-const sawRemoval = (msg: Reply) => typeof msg !== "string" && !!msg.removed;
 /** Under each comment, two branches: the conversation with the editor, and notes to self that are never sent. */
 export function Branches({
   note,
@@ -229,7 +276,7 @@ export function Branches({
   const mine = talk.pending === note.id;
   const waiting = unanswered(note.replies) !== undefined;
   const problem = talk.problem?.note === note.id ? talk.problem.text : "";
-  const revised = current !== lastSeen(note) && !(note.detached && note.replies.some(sawRemoval));
+  const revised = isRevised(note, current);
   return (
     <div className={s.branches} data-branch={branch}>
       <div className={s.fork}>

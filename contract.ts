@@ -141,6 +141,13 @@ export const Library = marginalia.thing("library", {
     review: method(ReviewInput, ReviewOutput),
     discuss: method(DiscussInput, DiscussOutput),
     recheck: method(obj({ model: ModelRef, id: Id, note: int({ min: 1 }) }), RecheckOutput),
+    recheckAll: method(
+      obj({ model: ModelRef, id: Id }),
+      obj({
+        error: str(),
+        followUps: arr(obj({ note: int({ min: 1 }), verdict, comment: str({ max: 700 }), about: str() })),
+      }),
+    ),
     engine: method(obj({}), obj({ model: ModelRef, models: arr(ModelRef), error: str() })),
     choose: method(ModelRef, bool()),
     usage: method(obj({ since: EpochMs }), obj({ totals: arr(UseView), recent: arr(UseView) })),
@@ -166,6 +173,7 @@ export const Library = marginalia.thing("library", {
         "review",
         "discuss",
         "recheck",
+        "recheckAll",
         "engine",
         "choose",
         "usage",

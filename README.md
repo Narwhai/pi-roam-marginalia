@@ -12,7 +12,7 @@ A personal writing library for Pi Roam. Open **Switch app → Marginalia** (`rom
 
 ## Model and usage
 
-**Model & usage** in the sidebar, and the Review dialog, offer every model the local Pi CLI is signed in for. The choice is kept per person and applies to reviews, questions and checks alike, so text goes to one provider only. The page sends the model it showed with each request. `openai-codex/gpt-6-luna` is the default and the one the rules were tuned on; other models may judge differently or be withheld more often.
+**Model & usage** in the sidebar, and the Review dialog, offer every model the local Pi CLI is signed in for, searchable by model or provider. The choice is kept per person and applies to reviews, questions and checks alike, so text goes to one provider only. The page sends the model it showed with each request. `openai-codex/gpt-6-luna` is the default and the one the rules were tuned on; other models may judge differently or be withheld more often.
 
 Each review, question and check records its model, calls, tokens and the CLI's estimated price at list price, never its text. Failed and stopped ones count too; a stopped call reports no usage. Subscriptions such as Codex or Copilot are not billed per call, so there the price only shows relative use. Counting started with v0.6.
 
@@ -33,6 +33,7 @@ Open any note, the editor's or your own. It has two branches: **Conversation** w
 ## Revising
 
 - **Check my revision** appears in a note once its passage differs from the wording the editor last spoke about. The editor compares the two and answers in the thread with a verdict: *Settled*, *Better*, *Still open* or *New problem*. It never resolves a note; that stays yours. A settled note and its passage turn green until the passage changes again.
+- **Check N revisions**, above the notes, does the same for every changed note at once, up to 20 in one request, and looks for nothing new. It sends those notes, their passages, nearby text, conversations and the brief, not the whole manuscript, and leaves out notes you never asked about. **Resolve N settled** puts away every settled note; they can be reopened together.
 - **Review** can follow up on up to 20 open notes at once and compare the whole manuscript with an earlier version. The overview says whether it reads better and whether the intention survived, judged against the brief, and what the earlier version did better. Uncheck every focus to follow up without looking for new issues. A note still open about unchanged words is counted but adds nothing to its thread.
 - A review reads the editor's notes and those you have asked about, open and resolved, up to 40 notes and about 24,000 characters. Notes you never asked about and private notes are not sent. The dialog lists everything that is.
 - Finding issues and judging the revision are separate requests, each followed by a check: usually up to four calls. If either cannot be read, nothing is added.
