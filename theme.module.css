@@ -1,0 +1,55 @@
+/* Every colour of the app, light and dark. The names have a prefix because Pi registers some of its own for the whole
+   page, such as --tint, which would discard ours without a word. `color-scheme` picks: Pi's own, or the one chosen under Aa. */
+.theme {
+  --mg-serif: "Marginalia Literata", Charter, Georgia, serif;
+
+  --mg-ink: light-dark(#282f2c, #dcdfd7);
+  --mg-ink-soft: light-dark(#404d46, #bcc3ba);
+  --mg-muted: light-dark(#626a63, #98a098);
+  --mg-faint: light-dark(#b2b3a9, #5c645d);
+  --mg-bg: light-dark(#eceee9, #151816);
+  --mg-bar: light-dark(#f7f8f5, #191d1a);
+  --mg-paper: light-dark(#fffefa, #1e2320);
+  --mg-field: light-dark(#ffffff, #161a17);
+  --mg-line: light-dark(#e2e2da, #303731);
+  --mg-edge: light-dark(#d5d9d1, #3a423c);
+  --mg-edge-strong: light-dark(#c9d2c8, #4a554d);
+  --mg-code: light-dark(#f0efe9, #2a302c);
+  --mg-quote: light-dark(#565c55, #aab1a7);
+  --mg-hover: light-dark(#22604d0d, #9fd4be14);
+
+  --mg-green: light-dark(#216053, #8ecbb3);
+  --mg-fill: light-dark(#216053, #2d7260);
+  --mg-on-fill: #ffffff;
+  --mg-tint: light-dark(#dfeee7, #25382f);
+  --mg-tint-ink: light-dark(#17463e, #c0e4d5);
+  --mg-tint-edge: light-dark(#b9d1c5, #41604f);
+  --mg-tint-soft: light-dark(#eef3ee, #232b26);
+
+  /* Notes by kind: the colour of the label, and of the passage behind the text. */
+  --mg-note: light-dark(#8a5a20, #dcae6a);
+  --mg-note-wash: light-dark(#f9e9bf, #4b3c1d);
+  --mg-voice: light-dark(#34725b, #8ccbb0);
+  --mg-voice-wash: light-dark(#daeade, #284434);
+  --mg-flow: light-dark(#725691, #c4abe2);
+  --mg-flow-wash: light-dark(#ede5f6, #3d3150);
+  --mg-settled: light-dark(#246b4d, #86d0ab);
+  --mg-settled-fill: light-dark(#2c7a59, #2b7354);
+  --mg-settled-wash: light-dark(#cdebd8, #1f4d37);
+  --mg-settled-card: light-dark(#e4f4ea, #1b3126);
+  --mg-settled-edge: light-dark(#9fcdb3, #3f7058);
+  --mg-on-settled: light-dark(#ffffffb8, #00000038);
+  --mg-private: light-dark(#fbf3dc, #372f1c);
+
+  --mg-warn: light-dark(#775615, #dfba6b);
+  --mg-bad: light-dark(#a33b22, #f0a08a);
+  --mg-alert: light-dark(#fbecd0, #3d3119);
+  --mg-alert-ink: light-dark(#5f4410, #f1dbad);
+  --mg-alert-edge: light-dark(#dcc391, #6d5828);
+  --mg-added: light-dark(#cce9d3, #1f4d33);
+  --mg-removed: light-dark(#f9d7cc, #5b2d22);
+
+  --mg-shade: light-dark(#172b2214, #00000059);
+  --mg-shade-far: light-dark(#14201a2e, #000000a6);
+  --mg-veil: light-dark(#212b2655, #000000a8);
+}

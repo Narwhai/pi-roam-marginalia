@@ -29,12 +29,15 @@ export const fonts = {
 /** Characters on a full line. */
 export const widths = { narrow: 56, medium: 66, wide: 80 } as const;
 export const spacings = { close: 1.5, normal: 1.68, airy: 1.9 } as const;
+/** Light or dark; `auto` is whatever Pi shows. */
+export const schemes = { auto: "Same as Pi", light: "Light", dark: "Dark" } as const;
 export const sizes = { min: 15, max: 30 };
 export type Look = {
   font: keyof typeof fonts;
   size: number;
   width: keyof typeof widths;
   spacing: keyof typeof spacings;
+  scheme: keyof typeof schemes;
   /** In focus mode: fade all but the paragraph being written, and keep its line at one height. */
   dim: boolean;
   steady: boolean;
@@ -44,6 +47,7 @@ export const defaultLook: Look = {
   size: 20,
   width: "medium",
   spacing: "normal",
+  scheme: "auto",
   dim: true,
   steady: true,
 };
@@ -57,7 +61,7 @@ export function lookOf(stored: string): Look {
   }
   const one = <T extends object>(of: T, v: unknown, or: keyof T) =>
     typeof v === "string" && Object.hasOwn(of, v) ? (v as keyof T) : or;
-  const { font, size, width, spacing, dim, steady } = value;
+  const { font, size, width, spacing, scheme, dim, steady } = value;
   return {
     font: one(fonts, font, defaultLook.font),
     size:
@@ -66,16 +70,21 @@ export function lookOf(stored: string): Look {
         : defaultLook.size,
     width: one(widths, width, defaultLook.width),
     spacing: one(spacings, spacing, defaultLook.spacing),
+    scheme: one(schemes, scheme, defaultLook.scheme),
     dim: dim !== false,
     steady: steady !== false,
   };
 }
-export const styleOf = ({ font, size, width, spacing }: Look) =>
+/** For the element all of the app is in. */
+export const schemeOf = ({ scheme }: Look): React.CSSProperties =>
+  scheme === "auto" ? {} : { colorScheme: scheme };
+export const styleOf = ({ font, size, width, spacing, scheme }: Look) =>
   ({
-    "--type-font": fonts[font].stack,
-    "--type-size": `${size}px`,
-    "--type-lines": String(spacings[spacing]),
-    "--measure": `${Math.round(widths[width] * fonts[font].em * size)}px`,
+    ...(scheme === "auto" ? {} : { colorScheme: scheme }),
+    "--mg-type-font": fonts[font].stack,
+    "--mg-type-size": `${size}px`,
+    "--mg-type-lines": String(spacings[spacing]),
+    "--mg-measure": `${Math.round(widths[width] * fonts[font].em * size)}px`,
   }) as React.CSSProperties;
 
 const latin =

@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+import { readable } from "./contrast.mjs";
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "files-pi-"))),
   root = join(dir, "plugin"),
   home = join(dir, "home"),
@@ -85,7 +86,7 @@ try {
   await dialog.getByText("sends the title “A post”", { exact: false }).waitFor();
   await dialog.getByText("Preview text to send", { exact: false }).click();
   await dialog.getByText("Left out: image or embed").waitFor();
-  await p.screenshot({ path: "/tmp/review-preview.png" });
+  await readable(p, "review-preview", "/tmp/review-preview");
   await click("Cancel");
   // Editing reaches Pi, never the file, until saved. Then only the edited block differs.
   await type("Everyone likes it.", " Really.");
@@ -107,7 +108,7 @@ try {
   assert.equal(read("posts/2026/hello.md"), saved);
   await button("✓ In file").waitFor();
   await p.getByText("Saved to Pi · File up to date").waitFor();
-  await p.screenshot({ path: "/tmp/files-saved.png" });
+  await readable(p, "files-saved", "/tmp/files-saved");
   assert.deepEqual(readdirSync(at("posts/2026")), ["hello.md"]);
   console.log("Drafts apart from the file, exact save and Ctrl+S OK");
 
@@ -147,10 +148,11 @@ try {
   await click("Save to file");
   await p.getByText("changed outside Marginalia, and your draft", { exact: false }).waitFor();
   assert.equal(read("posts/2026/hello.md"), theirs, "A conflict writes nothing");
-  await p.screenshot({ path: "/tmp/files-conflict.png" });
+  await readable(p, "files-conflict", "/tmp/files-conflict");
   await click("Compare");
   await dialog.locator('[data-diff="remove"]').getByText("three").waitFor();
   await dialog.locator('[data-diff="add"]').getByText("Mine.").waitFor();
+  await readable(p, "files-compare", "/tmp/files-compare");
   await click("Close");
   await click("Replace the file with my draft");
   await p.getByText("Saved to file.").waitFor();

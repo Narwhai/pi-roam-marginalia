@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+import { readable } from "./contrast.mjs";
 const dir = mkdtempSync(join(tmpdir(), "talk-pi-")),
   root = join(dir, "plugin"),
   log = join(dir, "requests");
@@ -84,7 +85,7 @@ setTimeout(()=>console.log(JSON.stringify({type:'message_end',message:msg})),las
 
   await click("Brief");
   await p.getByLabel("Who is this for?").fill("Night walkers");
-  await p.screenshot({ path: "/tmp/talk-brief.png" });
+  await readable(p, "talk-brief", "/tmp/talk-brief");
   await click("Save brief");
   await wg.getByText("The light was on.").click();
   await p.keyboard.press("Home");
@@ -97,7 +98,7 @@ setTimeout(()=>console.log(JSON.stringify({type:'message_end',message:msg})),las
   await p.getByLabel("Private note", { exact: true }).fill("PRIVATE thought");
   await click("Save note");
   await button("Private notes · 1").waitFor();
-  await p.screenshot({ path: "/tmp/talk-private.png" });
+  await readable(p, "talk-private", "/tmp/talk-private");
   await click("Conversation");
   assert.equal(await p.getByText("PRIVATE thought").count(), 0, "Private notes stay out of the conversation");
   // Clicking the manuscript closes the card; what was typed is still there on return.
@@ -141,7 +142,7 @@ setTimeout(()=>console.log(JSON.stringify({type:'message_end',message:msg})),las
   await wg.locator("[data-thread]").first().click();
   await card.getByText("nearby text", { exact: false }).waitFor();
   assert.equal(await button("Check again").count(), 0);
-  await p.screenshot({ path: "/tmp/talk-thread.png" });
+  await readable(p, "talk-thread", "/tmp/talk-thread");
   console.log("Brief, private notes, exact request and multi-turn history OK");
 
   await ask("veto");

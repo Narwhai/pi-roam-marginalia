@@ -23,6 +23,7 @@ import { LookPanel } from "./look-ui.tsx";
 import { paperCSS } from "./paper.ts";
 import { defaultLook, styleOf, type Look } from "./type.ts";
 import s from "./desk.module.css";
+import theme from "./theme.module.css";
 
 type Storage = { read: () => string; set: (value: string) => boolean };
 function restore(storage: Storage): Draft {
@@ -373,7 +374,7 @@ export function Desk({
     const sheet = new CSSStyleSheet();
     if (active !== null && Number.isInteger(active) && !hidden)
       sheet.replaceSync(
-        `:host [data-thread="${active}"]{box-shadow:inset 0 -2px var(--accent);background:color-mix(in srgb,var(--wash),var(--accent) 16%)}`,
+        `:host [data-thread="${active}"]{box-shadow:inset 0 -2px var(--mg-accent);background:color-mix(in srgb,var(--mg-wash),var(--mg-accent) 16%)}`,
       );
     el.adoptedStyleSheets.push(sheet);
     return () => {
@@ -481,7 +482,7 @@ export function Desk({
   const words = doc?.wg.state.doc.textContent().match(/\S+/gu)?.length ?? 0;
   return (
     <div
-      className={s.desk}
+      className={`${theme.theme} ${s.desk}`}
       data-hidden={hidden}
       data-focus={focus}
       data-steady={look.steady}

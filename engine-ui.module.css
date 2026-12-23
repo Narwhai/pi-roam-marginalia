@@ -18,29 +18,29 @@
   font:
     500 13px system-ui,
     sans-serif;
-  color: var(--ink);
-  background: white;
-  border: 1px solid var(--line);
+  color: var(--mg-ink);
+  background: var(--mg-field);
+  border: 1px solid var(--mg-line);
   border-radius: 7px;
   padding: 8px 10px;
   cursor: pointer;
 }
 .picker .current button:hover:not(:disabled),
 .picker .current button[aria-expanded="true"] {
-  border-color: var(--green);
-  background: white;
-  color: var(--ink);
+  border-color: var(--mg-green);
+  background: var(--mg-field);
+  color: var(--mg-ink);
 }
 .picker small {
-  color: var(--muted);
+  color: var(--mg-muted);
   font-size: 12px;
   font-weight: 400;
 }
 .list {
   margin-top: 6px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--mg-line);
   border-radius: 9px;
-  background: white;
+  background: var(--mg-field);
   overflow: hidden;
 }
 .picker .list input {
@@ -49,14 +49,14 @@
   box-sizing: border-box;
   margin: 0;
   border: none;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--mg-line);
   border-radius: 0;
   padding: 10px;
   font:
     14px system-ui,
     sans-serif;
-  color: var(--ink);
-  background: white;
+  color: var(--mg-ink);
+  background: var(--mg-field);
   outline: none;
   height: auto;
 }
@@ -72,7 +72,7 @@
 }
 .group {
   padding: 8px 8px 3px;
-  color: var(--muted);
+  color: var(--mg-muted);
   font-size: 11px !important;
   font-weight: 600;
 }
@@ -85,14 +85,14 @@
   cursor: pointer;
 }
 .option[data-on="true"] {
-  background: #dfeee7;
+  background: var(--mg-tint);
 }
 .option[aria-selected="true"] {
-  color: var(--green);
+  color: var(--mg-green);
   font-weight: 600;
 }
 .list p {
   margin: 0;
   padding: 12px;
-  color: var(--muted);
+  color: var(--mg-muted);
 }

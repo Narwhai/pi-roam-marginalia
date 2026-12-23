@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+import { readable } from "./contrast.mjs";
 const dir = mkdtempSync(join(tmpdir(), "revision-pi-")),
   root = join(dir, "plugin"),
   log = join(dir, "requests");
@@ -118,7 +119,7 @@ console.log(JSON.stringify({type:'message_end',message:msg}));`,
   const check = calls()[2];
   assert.equal(check.passageWhenNoted, "Everyone likes it.");
   assert.match(check.passage, /club likes it\./);
-  await p.screenshot({ path: "/tmp/revision-check.png" });
+  await readable(p, "revision-check", "/tmp/revision-check");
   console.log("First review, revision check and verdict OK");
 
   // Revise again and re-review everything against the last review.
@@ -131,7 +132,7 @@ console.log(JSON.stringify({type:'message_end',message:msg}));`,
   await dialog.getByLabel("Follow up on 2 open notes").waitFor();
   await dialog.getByText("Earlier version to send", { exact: false }).waitFor();
   assert.match(await p.getByLabel("Compare with").locator("option:checked").innerText(), /^Reviewed/);
-  await p.screenshot({ path: "/tmp/revision-dialog.png" });
+  await readable(p, "revision-dialog", "/tmp/revision-dialog");
   await click("Start review");
   await status.getByText("Your open notes: 1 better, 1 still open. No new issues flagged.").waitFor();
   assert.equal(calls().length, 7, "Two readings, one check: an empty reading needs none");
@@ -147,7 +148,7 @@ console.log(JSON.stringify({type:'message_end',message:msg}));`,
   await click("Read the overview");
   await dialog.getByText("The claim now fits its evidence.").waitFor();
   await dialog.getByText("Reads better").waitFor();
-  await p.screenshot({ path: "/tmp/revision-history.png" });
+  await readable(p, "revision-history", "/tmp/revision-history");
   console.log("Re-review, follow-ups, comparison and overview OK");
 
   // The history: the first review's copy still has the old words, and opens as a manuscript of its own.
@@ -214,12 +215,12 @@ console.log(JSON.stringify({type:'message_end',message:msg}));`,
   await box.press("Escape");
   assert.equal(await box.count(), 0);
   await picker.click();
-  await p.screenshot({ path: "/tmp/engine-picker.png" });
+  await readable(p, "engine-picker", "/tmp/engine-picker");
   await box.fill("go deep");
   assert.equal(await dialog.getByRole("listbox", { name: "Models" }).getByRole("option").count(), 1);
   await box.press("Enter");
   await dialog.getByRole("button", { name: "Model DeepSeek V4.1 Flash OpenCode Go" }).waitFor();
-  await p.screenshot({ path: "/tmp/engine-panel.png" });
+  await readable(p, "engine-panel", "/tmp/engine-panel");
   await click("Close");
   await p.reload();
   await button("Draft").waitFor();
@@ -231,7 +232,7 @@ console.log(JSON.stringify({type:'message_end',message:msg}));`,
   await saved();
   await click("Review");
   await dialog.getByText("DeepSeek V4.1 Flash at OpenCode Go").waitFor();
-  await p.screenshot({ path: "/tmp/engine-dialog.png" });
+  await readable(p, "engine-dialog", "/tmp/engine-dialog");
   await click("Start review");
   await status.getByText("Cost about $0.006", { exact: false }).waitFor();
   await click("Model & usage");
@@ -251,7 +252,7 @@ console.log(JSON.stringify({type:'message_end',message:msg}));`,
   await p.keyboard.press("ArrowLeft");
   await p.keyboard.type(" slowly");
   await button("Check 2 revisions").waitFor();
-  await p.screenshot({ path: "/tmp/revision-bulk.png" });
+  await readable(p, "revision-bulk", "/tmp/revision-bulk");
   const priorCalls = calls().length;
   await click("Check 2 revisions");
   await p.getByText("1 settled, 1 better.").waitFor();
@@ -278,7 +279,7 @@ console.log(JSON.stringify({type:'message_end',message:msg}));`,
   await click("Reopen it");
   await p.getByText("Resolved · 0").waitFor();
   await p.locator('article[data-standing="settled"]').waitFor();
-  await p.screenshot({ path: "/tmp/revision-bulk-done.png" });
+  await readable(p, "revision-bulk-done", "/tmp/revision-bulk-done");
   await saved();
   await p.reload();
   await p.getByRole("button", { name: "✓ Resolve 1 settled" }).waitFor();

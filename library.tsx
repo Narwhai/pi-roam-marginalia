@@ -12,7 +12,7 @@ import {
 import { FolderPicker } from "@earendil-works/pi-roam/v1/web/files";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
-import { addFonts, lookOf } from "./type.ts";
+import { addFonts, lookOf, schemeOf } from "./type.ts";
 import { type Entry, type FolderView, Library, type LinkView, type Manuscript } from "./contract.ts";
 import type { Editor } from "./editor.ts";
 import type { FileLink } from "./file-ui.tsx";
@@ -25,6 +25,7 @@ import { defaultModel, type Model, type Usage } from "./engine.ts";
 import { EnginePanel, type Engine } from "./engine-ui.tsx";
 import { Desk, Sheet } from "./desk.tsx";
 import s from "./library.module.css";
+import theme from "./theme.module.css";
 
 type Hold = Held<typeof Library.contract, readonly ["entries", "folders", "links"]>;
 type Props = {
@@ -378,7 +379,14 @@ export function LibraryApp({ held, access, rows: stored, folders, links, place }
     </>
   );
   return (
-    <div className={s.shell} data-closed={closed} data-drawer={drawer} data-focus={alone} ref={shell}>
+    <div
+      className={`${theme.theme} ${s.shell}`}
+      style={schemeOf(look)}
+      data-closed={closed}
+      data-drawer={drawer}
+      data-focus={alone}
+      ref={shell}
+    >
       <input
         ref={input}
         type="file"

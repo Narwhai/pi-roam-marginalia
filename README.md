@@ -18,7 +18,7 @@ Each review, question and check records its model, calls, tokens and the CLI's e
 
 ## Text and focus
 
-**Aa** sets the font, text size, line width and line spacing for all manuscripts on this device. The four fonts come with the plugin (`fonts/`, open licences beside them) and are served by Pi, so they look the same everywhere. A width is a number of characters: about 56, 66 or 80 in any font.
+**Aa** sets the font, text size, line width and line spacing for all manuscripts on this device. **Colours** follow Pi, or stay light or dark. The four fonts come with the plugin (`fonts/`, open licences beside them) and are served by Pi, so they look the same everywhere. A width is a number of characters: about 56, 66 or 80 in any font.
 
 **Focus** (Ctrl/Cmd+Shift+F) leaves only the page. It fades all but the current paragraph and keeps the line being written at one height; each can be turned off. Escape leaves.
 
@@ -97,3 +97,5 @@ An unmodified document returns the original source. On edits the exporter reuses
 `npm run test:look` runs fonts, text settings, focus mode and exact typing. `npm run test:files` runs folders and saving against temporary files in a disposable Pi whose home is a temporary folder. `npm run test:reviews` runs the disposable end-to-end review suite with a fake CLI. `node review-pi-test.mjs --live-synthetic` explicitly opts into real model use on a synthetic fixture (up to two calls; run only with permission).
 
 `node --experimental-strip-types talk-live.mjs --live-synthetic [case…]` checks the conversation policy against the real model (`MODEL=provider/id` tries another) on synthetic threads (two calls per case; run only with permission). `revision-live.mjs` does the same for judging revisions.
+
+Colours live in `theme.module.css`, each with a light and a dark value, under names starting with `--mg-`. `contrast.mjs` measures all visible text in both modes during the browser tests; text below 4.5:1 fails them.

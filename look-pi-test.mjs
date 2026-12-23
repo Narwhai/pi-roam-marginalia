@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+import { readable } from "./contrast.mjs";
 const dir = mkdtempSync(join(tmpdir(), "look-pi-"));
 const pi = (...args) => execFileSync("pi-roam", ["--dir", join(dir, "pi"), ...args], { encoding: "utf8" });
 const b = await chromium.launch();
@@ -94,7 +95,7 @@ try {
   let now = await measure();
   assert.match(now.fontFamily, /^"?Marginalia Literata/);
   assert(now.line >= 60 && now.line <= 70, `A comfortable line: ${now.line}`);
-  await p.screenshot({ path: "/tmp/look-page.png" });
+  await readable(p, "look-page", "/tmp/look-page");
   const missing = await p.request.get(new URL("/roman.marginalia/fonts/1/..%2Fserver.ts", url).href);
   assert(missing.status() >= 400);
 
@@ -108,7 +109,46 @@ try {
     now = await measure();
     assert(now.line >= 59 && now.line <= 71, `${font}: ${now.line}`);
   }
-  await p.screenshot({ path: "/tmp/look-panel.png" });
+  await readable(p, "look-panel", "/tmp/look-panel");
+  // Pi registers names of its own for the page: a clash would drop a colour, which contrast alone doesn't show.
+  const lost = await p.evaluate(() => {
+    const app = document.querySelector("[data-closed]");
+    const probe = app.appendChild(document.createElement("i"));
+    const names = [...document.styleSheets, ...document.adoptedStyleSheets]
+      .flatMap((sheet) => [...sheet.cssRules])
+      .flatMap((rule) => (rule.style ? [...rule.style] : []))
+      .filter((name) => name.startsWith("--mg-") && name !== "--mg-serif");
+    const lost = [...new Set(names)].filter((name) => {
+      if (!getComputedStyle(app).getPropertyValue(name).trim())
+        return !/accent|wash|type|measure|sheet/.test(name);
+      if (!/light-dark|#|rgb/.test(getComputedStyle(app).getPropertyValue(name))) return false;
+      probe.style.backgroundColor = `var(${name})`;
+      return getComputedStyle(probe).backgroundColor === "rgba(0, 0, 0, 0)";
+    });
+    probe.remove();
+    return { lost, names: names.length };
+  });
+  assert(lost.names > 30, String(lost.names));
+  assert.deepEqual(lost.lost, []);
+  assert.notEqual(
+    await p.locator('[data-picked="true"]').evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgba(0, 0, 0, 0)",
+    "The open manuscript stands out",
+  );
+  // Dark follows Pi, unless chosen here; the whole app goes along.
+  const page = () => wg.evaluate((el) => getComputedStyle(el).color);
+  const ink = await page();
+  await p.emulateMedia({ colorScheme: "dark" });
+  await p.waitForTimeout(150);
+  const inkDark = await page();
+  assert.notEqual(inkDark, ink);
+  await panel.getByRole("button", { name: "Light", exact: true }).click();
+  assert.equal(await page(), ink);
+  await p.emulateMedia({ colorScheme: "light" });
+  await panel.getByRole("button", { name: "Dark", exact: true }).click();
+  assert.equal(await page(), inkDark);
+  await panel.getByRole("button", { name: "Same as Pi" }).click();
+  assert.equal(await page(), ink);
   await panel.getByRole("button", { name: "Larger text" }).click();
   await panel.getByRole("button", { name: "Larger text" }).click();
   await panel.getByRole("button", { name: "Narrow" }).click();
@@ -169,7 +209,7 @@ try {
     (await fades()).flatMap((o, i) => (o === 1 ? [i] : [])),
     [12],
   );
-  await p.screenshot({ path: "/tmp/look-focus.png" });
+  await readable(p, "look-focus", "/tmp/look-focus");
   // A click elsewhere moves the light, not the page.
   const before = await p.evaluate(
     () =>

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { defaultLook, fonts, sizes, spacings, widths, type Look } from "./type.ts";
+import { defaultLook, fonts, schemes, sizes, spacings, widths, type Look } from "./type.ts";
 import s from "./desk.module.css";
 
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -105,6 +105,12 @@ export function LookPanel({
         }
         value={look.spacing}
         choose={(spacing) => set({ ...look, spacing })}
+      />
+      <Choice
+        label="Colours"
+        of={schemes}
+        value={look.scheme}
+        choose={(scheme) => set({ ...look, scheme })}
       />
       <fieldset>
         <legend>
