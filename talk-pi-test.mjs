@@ -114,19 +114,40 @@ setTimeout(()=>console.log(JSON.stringify({type:'message_end',message:msg})),las
     brief: { audience: "Night walkers" },
     title: "Talk",
     passage: "The light was on.",
-    before: ["First line here."],
-    after: ["Last line here."],
     note: { from: "writer", text: "Is this too plain?" },
     conversation: [{ from: "writer", text: "I meant it to be plain." }],
+    background: {
+      blocks: [
+        { block: "paragraph", passages: ["First line here."] },
+        { block: "paragraph", passages: ["The light was on."], here: true },
+        { omitted: "paragraph with inline code" },
+        { block: "paragraph", passages: ["Last line here."] },
+      ],
+    },
   });
+  assert.deepEqual(calls()[1].background, calls()[0].background);
+  await card.getByText("the whole piece as background", { exact: false }).waitFor();
   await ask("And now?");
   await editorSays.getByText("Answer to: And now?").waitFor();
   assert.equal(calls()[2].conversation.length, 3);
+  // Turned off for this manuscript, only what is near goes out, also after a reload.
+  await click("Brief");
+  await p.getByLabel(/^Let the editor read the whole piece/).uncheck();
+  await click("Save brief");
+  await p.getByText("Saved to Pi").waitFor();
+  await p.reload();
+  await button("Talk").waitFor();
+  await wg.locator("[data-thread]").first().click();
+  await card.getByText("nearby text", { exact: false }).waitFor();
+  assert.equal(await button("Check again").count(), 0);
   await p.screenshot({ path: "/tmp/talk-thread.png" });
   console.log("Brief, private notes, exact request and multi-turn history OK");
 
   await ask("veto");
   await card.getByText("withheld", { exact: false }).waitFor();
+  const off = calls()[4];
+  assert(!off.background);
+  assert.deepEqual([off.before, off.after], [["First line here."], ["Last line here."]]);
   assert.equal(await editorSays.count(), 2);
   assert(!(await card.innerText()).includes("Answer to: veto"));
   await ask("slow stop");

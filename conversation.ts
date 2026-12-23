@@ -1,6 +1,6 @@
 import type { Model } from "./engine.ts";
 import type { Rich } from "./markdown.ts";
-import { capture, type Range } from "./review.ts";
+import { backgroundOf, capture, type Range } from "./review.ts";
 import { type FollowUp, lastSeen, type Verdict } from "./revision.ts";
 
 // A plain string is a private note, including every reply written before v0.4. Never send one to a model.
@@ -101,14 +101,27 @@ export function threadInput(
   doc: Rich,
   note: Thread,
   brief: Brief | undefined,
-  { title = "", limit = threadLimit } = {},
+  {
+    title = "",
+    limit = threadLimit,
+    whole = false,
+    nearby = !whole,
+    checking = false,
+  }: {
+    title?: string;
+    limit?: number;
+    /** Sends the rest of the manuscript as background, instead of the text nearby. */
+    whole?: boolean;
+    nearby?: boolean;
+    checking?: boolean;
+  } = {},
 ) {
   const current = note.detached ? "" : textAt(doc, note);
   const before: string[] = [],
     after: string[] = [];
   let section = "",
     inHeading = false;
-  if (!note.detached) {
+  if (nearby && !note.detached) {
     let anchors: ReturnType<typeof capture>["anchors"] = [];
     try {
       const read = capture(doc, null, false);
@@ -145,6 +158,7 @@ export function threadInput(
   const seen = lastSeen(note);
   return {
     about: current || note.original,
+    background: whole ? backgroundOf(doc, note.detached ? [] : [note]) : undefined,
     input: {
       ...(brief ? { brief } : {}),
       ...(title ? { title } : {}),
@@ -154,8 +168,8 @@ export function threadInput(
       ...(current && current !== note.original ? { passageWhenNoted: note.original } : {}),
       ...(current && seen !== note.original && seen !== current ? { passageLastDiscussed: seen } : {}),
       ...(note.detached ? { passageWasDeleted: true } : {}),
-      before,
-      after,
+      ...(checking && current && current === seen ? { passageUnchanged: true } : {}),
+      ...(nearby ? { before, after } : {}),
       note: { from: note.review ? "editor" : "writer", text: note.body },
       ...(omitted ? { earlierMessagesOmitted: true } : {}),
       conversation,

@@ -174,3 +174,82 @@ export function capture(doc: Rich, range: Range | null, limited = true) {
     throw Error("Choose some prose to review. Code and unsupported Markdown blocks are excluded.");
   return { anchors, skipped, blocks };
 }
+
+/** The most of a manuscript sent as background; a longer one sends what surrounds the passages, and its headings. */
+export const backgroundLimit = 24000;
+export type Background = {
+  wire: { partial?: true; blocks: object[] };
+  /** Everything in it, as the writer's own words. */
+  texts: string[];
+};
+/**
+ * The rest of the manuscript, for a request about only part of it. Blocks holding a mark are flagged `here`, or with
+ * the notes they belong to.
+ */
+export function backgroundOf(
+  doc: Rich,
+  marks: readonly (Range & { note?: number })[],
+): Background | undefined {
+  let read;
+  try {
+    read = capture(doc, null, false);
+  } catch {
+    return undefined;
+  }
+  const { anchors, blocks } = read;
+  const texts = anchors.map((a) => a.original);
+  const sizes = blocks.map((b) =>
+    "omitted" in b ? 0 : texts.slice(b.from, b.to).reduce((n, t) => n + t.length, 0),
+  );
+  const markedBy = (i: number) => {
+    const b = blocks[i];
+    if ("omitted" in b) return [];
+    return marks.filter((m) => m.from < anchors[b.to - 1].to && m.to > anchors[b.from].from);
+  };
+  const isHeading = (i: number) => {
+    const b = blocks[i];
+    return !("omitted" in b) && b.kind === "heading";
+  };
+  const levelAt = (i: number) => (isHeading(i) ? ((blocks[i] as { level?: number }).level ?? 1) : 0);
+  const whole = sizes.reduce((a, b) => a + b, 0) <= backgroundLimit;
+  const shown = new Set<number>();
+  if (!whole) {
+    // Each marked block with as much around it as fits, nearest first and within its own section.
+    for (const mark of marks) {
+      let room = backgroundLimit / marks.length;
+      const own = blocks.map((_, i) => i).filter((i) => markedBy(i).includes(mark));
+      if (!own.length) continue;
+      let start = own[0];
+      while (start > 0 && !isHeading(start)) start--;
+      let end = own.at(-1)! + 1;
+      while (end < blocks.length && !(isHeading(end) && levelAt(end) <= (levelAt(start) || 6))) end++;
+      for (const i of own) {
+        shown.add(i);
+        room -= sizes[i];
+      }
+      for (let up = own[0] - 1, down = own.at(-1)! + 1; up >= start || down < end; up--, down++) {
+        for (const i of [up, down]) {
+          if (i < start || i >= end || sizes[i] > room) continue;
+          shown.add(i);
+          room -= sizes[i];
+        }
+      }
+    }
+    blocks.forEach((_, i) => isHeading(i) && shown.add(i));
+  }
+  const outline = outlineOf({ texts, blocks });
+  const wire: object[] = [];
+  let skipping = false;
+  blocks.forEach((b, i) => {
+    if (!whole && !shown.has(i)) {
+      if (!skipping) wire.push({ omitted: "part of the manuscript not shown here" });
+      skipping = true;
+      return;
+    }
+    skipping = false;
+    const here = markedBy(i);
+    const notes = here.flatMap((m) => (m.note === undefined ? [] : [m.note]));
+    wire.push({ ...outline[i], ...(notes.length ? { notes } : here.length ? { here: true } : {}) });
+  });
+  return { wire: { ...(whole ? {} : { partial: true as const }), blocks: wire }, texts };
+}

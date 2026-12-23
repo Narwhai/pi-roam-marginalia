@@ -922,3 +922,38 @@
   color: var(--muted);
   font-style: italic;
 }
+
+.desk .whole {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 16px 0;
+  cursor: pointer;
+}
+.whole input {
+  accent-color: var(--green);
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  flex-shrink: 0;
+}
+.whole small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  margin-top: 2px;
+}
+.desk .card .again {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 6px 0;
+}
+.desk .card .again button {
+  color: var(--green);
+  font-size: 12px;
+  padding: 2px 6px;
+}

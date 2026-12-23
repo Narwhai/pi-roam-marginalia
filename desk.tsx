@@ -264,9 +264,9 @@ function Bulk({
           )}
           {revised > 0 && (
             <small>
-              Checking sends the title, the notes you revised, their passages, nearby text, conversations and
-              your brief to {modelName(talk.model.id)} at {providerName(talk.model.provider)}. It looks for
-              nothing new.
+              Checking sends the title, the notes you revised, their passages,{" "}
+              {talk.whole ? "the whole piece as background" : "nearby text"}, conversations and your brief to{" "}
+              {modelName(talk.model.id)} at {providerName(talk.model.provider)}. It looks for nothing new.
             </small>
           )}
         </>
@@ -589,8 +589,10 @@ export function Desk({
         <Sheet title="Writing brief" close={() => open(null)}>
           <BriefForm
             brief={doc.brief()}
+            nearbyOnly={doc.nearbyOnly()}
             close={() => open(null)}
-            save={(brief) => {
+            save={(brief, nearbyOnly) => {
+              doc.setNearbyOnly(nearbyOnly);
               doc.setBrief(brief);
               open(null);
             }}

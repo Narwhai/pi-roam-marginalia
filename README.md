@@ -31,11 +31,15 @@ Each review, question and check records its model, calls, tokens and the CLI's e
 
 **Brief** holds up to four short answers per manuscript: audience, purpose, what must survive editing, and what is deliberate about the voice. It is saved with the manuscript, included in every review and conversation, and never exported.
 
+## What the editor reads
+
+A review of the entire manuscript reads all of it. Questions, revision checks and reviews of a selection send their passage plus **the whole piece as background**, marked as such: the editor may use it to understand, and comments only on the passage. Above 24,000 characters it gets what surrounds the passages within their section, and every heading. The check that follows gets the same, to tell what the piece says from what the editor made up. Turn it off per manuscript under **Brief**, or in the Review dialog for a selection; then only the section heading and up to about 1,500 characters either side are sent. No request remembers another: everything the editor knows is sent each time.
+
 ## Conversations
 
 Open any note, the editor's or your own. It has two branches: **Conversation** with the editor, and **Private notes** to yourself.
 
-- **Ask editor** saves the question, then sends the note, its current passage (and the original if it changed), up to about 1,500 characters of prose either side, the brief and the thread's sent messages. The server builds this from the saved manuscript. Very long threads send only the latest messages, about 12,000 characters. A second call lists any wording the answer supplies for the manuscript; the server withholds the answer unless every listed phrase is already in the writer's own text. Like any model check, it can miss things.
+- **Ask editor** saves the question, then sends the note, its current passage (and the original if it changed), the whole piece as background, the brief and the thread's sent messages. The server builds this from the saved manuscript. Very long threads send only the latest messages, about 12,000 characters. A second call lists any wording the answer supplies for the manuscript; the server withholds the answer unless every listed phrase is already in the writer's own text. Like any model check, it can miss things.
 - **Private notes** are listed apart from the conversation and never sent. Every reply written before v0.4 is private.
 - You can keep writing while the editor answers. An answer about wording that has since changed is marked. **Stop**, an error, a withheld answer or a restart leaves the question in place with **Try again**; nothing is re-sent on its own.
 - One review or question runs at a time. Resolve a note to end its conversation; reopen it to continue.
@@ -43,8 +47,9 @@ Open any note, the editor's or your own. It has two branches: **Conversation** w
 
 ## Revising
 
+- **Check again**, on an open note whose passage you left alone, asks whether something elsewhere in the piece answers it now.
 - **Check my revision** appears in a note once its passage differs from the wording the editor last spoke about. The editor compares the two and answers in the thread with a verdict: *Settled*, *Better*, *Still open* or *New problem*. It never resolves a note; that stays yours. A settled note and its passage turn green until the passage changes again.
-- **Check N revisions**, above the notes, does the same for every changed note at once, up to 20 in one request, and looks for nothing new. It sends those notes, their passages, nearby text, conversations and the brief, not the whole manuscript, and leaves out notes you never asked about. **Resolve N settled** puts away every settled note; they can be reopened together.
+- **Check N revisions**, above the notes, does the same for every changed note at once, up to 20 in one request, and looks for nothing new. It leaves out notes you never asked about. **Resolve N settled** puts away every settled note; they can be reopened together.
 - **Review** can follow up on up to 20 open notes at once and compare the whole manuscript with an earlier version. The overview says whether it reads better and whether the intention survived, judged against the brief, and what the earlier version did better. Uncheck every focus to follow up without looking for new issues. A note still open about unchanged words is counted but adds nothing to its thread.
 - A review reads the editor's notes and those you have asked about, open and resolved, up to 40 notes and about 24,000 characters. Notes you never asked about and private notes are not sent. The dialog lists everything that is.
 - Finding issues and judging the revision are separate requests, each followed by a check: usually up to four calls. If either cannot be read, nothing is added.

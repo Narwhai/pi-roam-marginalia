@@ -116,6 +116,13 @@ setTimeout(()=>console.log(JSON.stringify({type:'message_end',message:msg})),inp
     assert.equal(calls()[0].title, "Fixture");
     assert.equal(calls()[0].scope, "a selection from a longer manuscript");
     assert.deepEqual(calls()[0].manuscript, [{ block: "paragraph", passages: [{ id: 1, text: sample }] }]);
+    assert.deepEqual(calls()[0].background, {
+      blocks: [
+        { block: "paragraph", passages: [sample], here: true },
+        { block: "paragraph", passages: ["Only the second paragraph."] },
+      ],
+    });
+    assert.deepEqual(calls()[1].background, calls()[0].background);
     assert(!calls()[0].focus.includes("Voice"));
     async function begin(q) {
       await click("Review");

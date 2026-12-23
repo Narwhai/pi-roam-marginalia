@@ -101,6 +101,7 @@ console.log(JSON.stringify({type:'message_end',message:msg}));`,
   };
   await wg.getByText("It ended.").click();
   assert.equal(await button("Check my revision").count(), 0);
+  await button("Check again").waitFor();
   await wg.getByText("Everyone likes it.").click();
   await p.keyboard.press("Home");
   for (let i = 0; i < 8; i++) await p.keyboard.press("Shift+ArrowRight");
@@ -112,6 +113,7 @@ console.log(JSON.stringify({type:'message_end',message:msg}));`,
   await p.locator('article[data-standing="settled"]').waitFor();
   await wg.locator('[data-standing="settled"]').waitFor();
   assert.equal(await button("Check my revision").count(), 0);
+  assert.equal(await button("Check again").count(), 0, "Settled has nothing left to look for");
   const check = calls()[2];
   assert.equal(check.passageWhenNoted, "Everyone likes it.");
   assert.match(check.passage, /club likes it\./);
@@ -259,6 +261,10 @@ console.log(JSON.stringify({type:'message_end',message:msg}));`,
     "My club likes it a lot slowly.",
   ]);
   assert(!("current" in sent));
+  assert.deepEqual(
+    sent.background.blocks.map((b) => !!b.notes),
+    [true, true, false],
+  );
   assert.equal(await p.getByRole("button", { name: /^Check \d/ }).count(), 0);
   // Still in reach far down a long rail.
   await p.locator("article[data-card]").last().scrollIntoViewIfNeeded();

@@ -85,7 +85,7 @@ import {
   stampNow,
   stemOf,
 } from "./disk.ts";
-import { capture, failure, type Read, staleReview } from "./review.ts";
+import { backgroundOf, capture, failure, type Read, staleReview } from "./review.ts";
 
 const Book = marginalia.table("manuscripts", {
   version: 1,
@@ -431,14 +431,16 @@ export default defineFacet((host) => {
         const link = await store.linkOf({ person, id: entry.id }, ctx);
         return titleOf(JSON.parse(body).raw, link ? stemOf(link.path) : entry.title);
       };
-      const threadOf = async (id: string, noteId: number, ctx: Ctx<PiRoamPrincipal>) => {
+      const threadOf = async (id: string, noteId: number, ctx: Ctx<PiRoamPrincipal>, checking = false) => {
         const book = await store.open({ person, id }, ctx);
         if (!book || book.entry.archived) return undefined;
         const draft = JSON.parse(book.body);
         const note = draft.notes.find((n: { id: number }) => n.id === noteId);
         if (!note || note.closed) return undefined;
         const title = await titleNow(book, ctx);
-        return { note, input: threadInput(docOf(book.body), note, cleanBrief(draft.brief), { title }) };
+        const whole = draft.nearbyOnly !== true;
+        const options = { title, whole, checking };
+        return { note, input: threadInput(docOf(book.body), note, cleanBrief(draft.brief), options) };
       };
       const isOwner = async (ctx: Ctx<PiRoamPrincipal>) =>
         await ctx.get(OwnerAccess, { callerKey: callerKeyOf(caller) });
@@ -581,6 +583,7 @@ export default defineFacet((host) => {
                   brief: cleanBrief(draft.brief),
                   earlier: earlierNotes(doc, draft.notes, range),
                   previous,
+                  background: range && !draft.nearbyOnly ? backgroundOf(doc, [range]) : undefined,
                 },
               );
               if (superseded) return failure(staleReview);
@@ -622,7 +625,7 @@ export default defineFacet((host) => {
             { model, kind: "check", manuscript: id, ms: 200000 },
             fail,
             async (complete) => {
-              const thread = await threadOf(id, noteId, ctx);
+              const thread = await threadOf(id, noteId, ctx, true);
               return thread ? recheck(thread.input, complete) : fail(threadChanged);
             },
           );
@@ -636,17 +639,24 @@ export default defineFacet((host) => {
             async (complete) => {
               const book = await store.open({ person, id }, ctx);
               if (!book || book.entry.archived) return fail(threadChanged);
-              const { notes, brief } = JSON.parse(book.body),
+              const { notes, brief, nearbyOnly } = JSON.parse(book.body),
                 doc = docOf(book.body);
               const revised = revisedNotes<Note>(notes, (n) => textAt(doc, n)).slice(0, followLimit);
               if (!revised.length) return fail(threadChanged);
               const threads = revised.map((n) => ({
                 note: n.id,
-                ...threadInput(doc, n, undefined, { limit: 3000 }),
+                ...threadInput(doc, n, undefined, { limit: 3000, nearby: nearbyOnly === true }),
               }));
+              const marks = revised.flatMap((n) =>
+                n.detached ? [] : [{ from: n.from, to: n.to, note: n.id }],
+              );
               return recheckAll(
                 threads,
-                { title: await titleNow(book, ctx), brief: cleanBrief(brief) },
+                {
+                  title: await titleNow(book, ctx),
+                  brief: cleanBrief(brief),
+                  background: nearbyOnly ? undefined : backgroundOf(doc, marks),
+                },
                 complete,
               );
             },

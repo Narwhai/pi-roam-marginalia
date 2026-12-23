@@ -522,3 +522,88 @@ console.log(
     assert.deepEqual(parseFindings(wrapped, 1), note);
   console.log("Model names, usage sums, failed attempts and wrapped answers OK");
 }
+
+// Background: the whole piece where it fits, else what surrounds the passages and every heading.
+{
+  const { backgroundOf, backgroundLimit } = await import("./review.ts");
+  const { threadInput } = await import("./conversation.ts");
+  const { respond, recheck, recheckAll } = await import("./editorial.ts");
+  const doc = parse("# One\n\nClaim here. More.\n\n`PRIVATE` code.\n\n## Two\n\nEvidence there.").doc;
+  const read = capture(doc, null).anchors;
+  const claim = read[1];
+  assert.deepEqual(backgroundOf(doc, [claim]).wire, {
+    blocks: [
+      { block: "heading", level: 1, passages: ["One"] },
+      { block: "paragraph", passages: ["Claim here.", "More."], here: true },
+      { omitted: "paragraph with inline code" },
+      { block: "heading", level: 2, passages: ["Two"] },
+      { block: "paragraph", passages: ["Evidence there."] },
+    ],
+  });
+  const marked = backgroundOf(doc, [
+    { ...claim, note: 4 },
+    { ...read.at(-1), note: 9 },
+  ]).wire.blocks;
+  assert.deepEqual(
+    marked.map((b) => b.notes),
+    [undefined, [4], undefined, undefined, [9]],
+  );
+  assert.equal(backgroundOf(parse("```\nx\n```").doc, []), undefined);
+
+  const long = Array.from(
+    { length: 40 },
+    (_, i) =>
+      `## Part ${i}\n\n${`Sentence ${i} goes on. `.repeat(60)}\n\n${`Second ${i} follows. `.repeat(60)}`,
+  ).join("\n\n");
+  const big = parse(long).doc;
+  const target = capture(big, null, false).anchors.find((a) => a.original.startsWith("Second 20"));
+  const { wire } = backgroundOf(big, [target]);
+  const sent = JSON.stringify(wire);
+  assert(wire.partial && sent.length < backgroundLimit + 8000, String(sent.length));
+  assert.equal(wire.blocks.filter((b) => b.block === "heading").length, 40, "Every heading is shown");
+  assert(
+    sent.includes("Sentence 20 goes") &&
+      !sent.includes("Sentence 19 goes") &&
+      !sent.includes("Sentence 21 goes"),
+  );
+  assert.equal(wire.blocks.filter((b) => b.here).length, 1);
+  assert(wire.blocks.some((b) => b.omitted === "part of the manuscript not shown here"));
+
+  const note = { ...claim, id: 1, body: "What supports this?", review: {}, replies: ["PRIVATE"] };
+  const near = threadInput(doc, note, undefined);
+  assert.equal(near.background, undefined);
+  assert.deepEqual([near.input.section, near.input.after], ["One", ["More.", "Two", "Evidence there."]]);
+  const all = threadInput(doc, note, undefined, { whole: true, checking: true });
+  assert(!("before" in all.input) && !("section" in all.input) && all.input.passageUnchanged);
+  const gone = threadInput(doc, { ...note, detached: true }, undefined, { whole: true, checking: true });
+  assert(
+    gone.background &&
+      !JSON.stringify(gone.background.wire).includes('"here":') &&
+      !gone.input.passageUnchanged,
+  );
+  const seen = [];
+  const say =
+    (...scripts) =>
+    async (_policy, text) => {
+      assert(!text.includes("PRIVATE"));
+      seen.push(JSON.parse(text));
+      return scripts.length > 1 ? scripts.shift() : scripts[0];
+    };
+  // Quoting another part of the piece is no supplied wording.
+  assert.equal((await respond(all, say("“Evidence there” covers it.", '["Evidence there"]'))).error, "");
+  assert.equal(
+    (await recheck(all, say('{"verdict":"settled","reply":"Part two answers it."}', "[]"))).verdict,
+    "settled",
+  );
+  const answers = say('{"notes":[{"id":1,"verdict":"same","comment":"Still bare."}]}', "[]");
+  await recheckAll(
+    [{ ...near, note: 1 }],
+    { background: backgroundOf(doc, [{ ...claim, note: 1 }]) },
+    answers,
+  );
+  assert.deepEqual(
+    seen.map((i) => !!i.background),
+    [true, true, true, true, true, true],
+  );
+  console.log("Background: whole, partial, per note, off, and the same for the check OK");
+}

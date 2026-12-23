@@ -12,18 +12,20 @@ import {
   type RecheckAll,
   type Reply,
 } from "./conversation.ts";
-import { isRevised, tallyOf, verdicts } from "./revision.ts";
+import { isRevised, standing, tallyOf, verdicts } from "./revision.ts";
 import { modelName, providerName, type Model } from "./engine.ts";
 import type { Editor, Note } from "./editor.ts";
 import s from "./desk.module.css";
 
 export function BriefForm({
   brief,
+  nearbyOnly,
   save,
   close,
 }: {
   brief: Brief | undefined;
-  save: (brief: Brief | undefined) => void;
+  nearbyOnly: boolean;
+  save: (brief: Brief | undefined, nearbyOnly: boolean) => void;
   close: () => void;
 }) {
   return (
@@ -37,7 +39,7 @@ export function BriefForm({
           const text = String(data.get(key) ?? "").trim();
           if (text) next[key] = text;
         }
-        save(Object.keys(next).length ? next : undefined);
+        save(Object.keys(next).length ? next : undefined, !data.has("whole"));
       }}
     >
       <p>
@@ -56,6 +58,9 @@ export function BriefForm({
           />
         </label>
       ))}
+      <WholePiece>
+        <input type="checkbox" name="whole" defaultChecked={!nearbyOnly} />
+      </WholePiece>
       <footer>
         <button type="button" onClick={close}>
           Cancel
@@ -63,6 +68,21 @@ export function BriefForm({
         <button className={s.solid}>Save brief</button>
       </footer>
     </form>
+  );
+}
+/** The choice between the whole piece and only what is nearby, kept per manuscript. */
+export function WholePiece({ children }: { children: React.ReactNode }) {
+  return (
+    <label className={s.whole}>
+      {children}
+      <span>
+        Let the editor read the whole piece
+        <small>
+          As background for your questions, revision checks and reviews of a selection. Turned off, those send
+          only the passage and the text near it. A review of the entire manuscript always reads all of it.
+        </small>
+      </span>
+    </label>
   );
 }
 export function BriefSummary({ brief }: { brief: Brief | undefined }) {
@@ -85,6 +105,8 @@ export function BriefSummary({ brief }: { brief: Brief | undefined }) {
 }
 
 export type Talk = {
+  /** Whether requests send the whole piece as background. */
+  whole: boolean;
   model: Model;
   /** The note whose question is being answered, or all revised ones. */
   pending: number | "all" | null;
@@ -220,6 +242,7 @@ export function useTalk(
     }
   }
   return {
+    whole: !editor.current?.nearbyOnly(),
     model,
     pending,
     busy: pending !== null || reviewing,
@@ -275,6 +298,11 @@ export function Branches({
   const value = unsent[branch].trim();
   const mine = talk.pending === note.id;
   const waiting = unanswered(note.replies) !== undefined;
+  // A verdict of settled has nothing left to look for.
+  const sharedAndOpen =
+    (!!note.review || counts.talk > 0) &&
+    !waiting &&
+    standing(note, note.detached ? "" : current) !== "settled";
   const problem = talk.problem?.note === note.id ? talk.problem.text : "";
   const revised = isRevised(note, current);
   return (
@@ -332,6 +360,14 @@ export function Branches({
                     )}
                   </p>
                 )}
+                {!revised && talk.whole && sharedAndOpen && (
+                  <p className={s.again}>
+                    Answered it somewhere else?{" "}
+                    <button disabled={talk.busy} onClick={() => talk.recheck(note)}>
+                      Check again
+                    </button>
+                  </p>
+                )}
                 {revised && (
                   <p className={s.revised}>
                     {note.detached ? "You removed this passage." : "You changed this passage."}{" "}
@@ -366,7 +402,7 @@ export function Branches({
           </div>
           <small>
             {branch === "talk"
-              ? `Asking or checking sends the title, this note, its passage, its section heading, nearby text, your brief and this conversation to ${modelName(talk.model.id)} at ${providerName(talk.model.provider)}.`
+              ? `Asking or checking sends the title, this note, its passage, ${talk.whole ? "the whole piece as background" : "its section heading, nearby text"}, your brief and this conversation to ${modelName(talk.model.id)} at ${providerName(talk.model.provider)}.`
               : "Only for you. Never sent to the editor or exported."}
           </small>
         </div>

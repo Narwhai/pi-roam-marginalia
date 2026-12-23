@@ -45,6 +45,8 @@ export type Draft = {
   doc?: Rich;
   notes?: Note[];
   brief?: Brief;
+  /** Questions, checks and reviews of a selection send only what is nearby, never the whole piece. */
+  nearbyOnly?: boolean;
   /** The draft of a file says something the file doesn't. */
   unsaved?: boolean;
 };
@@ -152,7 +154,8 @@ export function start(parent: HTMLElement, draft: Draft, notify: (save: boolean)
   // The document as it was when the file last said the same.
   let synced = JSON.stringify(ofFile && !draft.unsaved ? (draft.doc ?? initial) : initial);
   const notes = draft.notes ?? (draft.raw === sample ? seed(initial) : []);
-  let brief = draft.brief;
+  let brief = draft.brief,
+    nearbyOnly = draft.nearbyOnly;
   const wg = Wordgard.create({
     parent,
     doc: draft.doc ?? initial,
@@ -217,6 +220,11 @@ export function start(parent: HTMLElement, draft: Draft, notify: (save: boolean)
     },
     notes: () => wg.state.field(notesField),
     brief: () => brief,
+    nearbyOnly: () => nearbyOnly === true,
+    setNearbyOnly(value: boolean) {
+      nearbyOnly = value;
+      notify(true);
+    },
     setBrief(value: Brief | undefined) {
       brief = value;
       notify(true);
@@ -232,6 +240,7 @@ export function start(parent: HTMLElement, draft: Draft, notify: (save: boolean)
         doc: wg.state.doc.toJSON(),
         notes: wg.state.field(notesField),
         ...(brief ? { brief } : {}),
+        ...(nearbyOnly ? { nearbyOnly } : {}),
         ...(ofFile && unsaved() ? { unsaved: true } : {}),
       };
     },

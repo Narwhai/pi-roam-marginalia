@@ -9,7 +9,7 @@ import {
   type ReviewRequest,
   type Anchor,
 } from "./review.ts";
-import { BriefSummary } from "./conversation-ui.tsx";
+import { BriefSummary, WholePiece } from "./conversation-ui.tsx";
 import { useVersion, useVersions, type Past } from "./history-ui.tsx";
 import { docOf, earlierNotes, followable, lastSeen, tallyOf, titleOf, versionName } from "./revision.ts";
 import { modelName, money, providerName, type Model } from "./engine.ts";
@@ -39,6 +39,7 @@ export function ReviewForm({
     return { range, doc };
   });
   const [selected, choose] = useState(!!initial.range);
+  const [whole, setWhole] = useState(!editor.nearbyOnly());
   const [focus, setFocus] = useState<string[]>([...focusAreas]);
   const [question, setQuestion] = useState("");
   const range = selected ? initial.range : null;
@@ -119,6 +120,18 @@ export function ReviewForm({
           Selected text
         </label>
       </fieldset>
+      {selected && (
+        <WholePiece>
+          <input
+            type="checkbox"
+            checked={whole}
+            onChange={(e) => {
+              setWhole(e.target.checked);
+              editor.setNearbyOnly(!e.target.checked);
+            }}
+          />
+        </WholePiece>
+      )}
       <fieldset>
         <legend>Review focus</legend>
         {focusAreas.map((area) => (
@@ -244,7 +257,7 @@ export function ReviewForm({
       <ModelPicker engine={engine} />
       <p>
         Starting a review sends the title “{titleOf(editor.base.sourceText, title)}”, what is listed above,
-        your focus and question to{" "}
+        your focus and question{selected && whole ? ", with the whole piece as background," : ""} to{" "}
         <b>
           {modelName(engine.model.id)} at {providerName(engine.model.provider)}
         </b>{" "}
