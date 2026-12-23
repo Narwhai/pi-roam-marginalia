@@ -264,8 +264,9 @@ function Bulk({
           )}
           {revised > 0 && (
             <small>
-              Checking sends the notes you revised, their passages, nearby text, conversations and your brief
-              to {modelName(talk.model.id)} at {providerName(talk.model.provider)}. It looks for nothing new.
+              Checking sends the title, the notes you revised, their passages, nearby text, conversations and
+              your brief to {modelName(talk.model.id)} at {providerName(talk.model.provider)}. It looks for
+              nothing new.
             </small>
           )}
         </>
@@ -568,6 +569,7 @@ export function Desk({
         <Sheet title="Review manuscript" close={() => open(null)}>
           <ReviewForm
             editor={doc}
+            title={library.title}
             past={library.past}
             engine={library.engine}
             close={() => open(null)}

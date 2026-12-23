@@ -909,3 +909,16 @@
   border: 1px solid #dcc391;
   padding: 5px 10px;
 }
+
+.review li[data-first="true"] {
+  margin-top: 10px;
+}
+.review li[data-block="heading"] {
+  font-weight: 650;
+}
+.review li[data-omitted] {
+  list-style: none;
+  margin-top: 10px;
+  color: var(--muted);
+  font-style: italic;
+}

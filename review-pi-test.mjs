@@ -113,7 +113,9 @@ setTimeout(()=>console.log(JSON.stringify({type:'message_end',message:msg})),inp
   await click("Close");
   if (!live) {
     assert.equal(calls().length, 2);
-    assert.deepEqual(calls()[0].passages, [{ id: 1, text: sample }]);
+    assert.equal(calls()[0].title, "Fixture");
+    assert.equal(calls()[0].scope, "a selection from a longer manuscript");
+    assert.deepEqual(calls()[0].manuscript, [{ block: "paragraph", passages: [{ id: 1, text: sample }] }]);
     assert(!calls()[0].focus.includes("Voice"));
     async function begin(q) {
       await click("Review");

@@ -366,7 +366,7 @@ export function Branches({
           </div>
           <small>
             {branch === "talk"
-              ? `Asking or checking sends this note, its passage, nearby text, your brief and this conversation to ${modelName(talk.model.id)} at ${providerName(talk.model.provider)}.`
+              ? `Asking or checking sends the title, this note, its passage, its section heading, nearby text, your brief and this conversation to ${modelName(talk.model.id)} at ${providerName(talk.model.provider)}.`
               : "Only for you. Never sent to the editor or exported."}
           </small>
         </div>

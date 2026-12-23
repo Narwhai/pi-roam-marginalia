@@ -11,7 +11,7 @@ import {
 } from "./review.ts";
 import { BriefSummary } from "./conversation-ui.tsx";
 import { useVersion, useVersions, type Past } from "./history-ui.tsx";
-import { docOf, earlierNotes, followable, lastSeen, tallyOf, versionName } from "./revision.ts";
+import { docOf, earlierNotes, followable, lastSeen, tallyOf, titleOf, versionName } from "./revision.ts";
 import { modelName, money, providerName, type Model } from "./engine.ts";
 import { ModelPicker, type Engine } from "./engine-ui.tsx";
 import s from "./desk.module.css";
@@ -19,12 +19,14 @@ import s from "./desk.module.css";
 type ReviewStart = { request: ReviewRequest; anchors: Anchor[]; snapshot: Editor["wg"]["state"]["doc"] };
 export function ReviewForm({
   editor,
+  title,
   past,
   engine,
   start,
   close,
 }: {
   editor: Editor;
+  title: string;
   past: Past;
   engine: Engine;
   start: (initial: ReviewStart) => void;
@@ -216,21 +218,33 @@ export function ReviewForm({
               {preview.anchors.length === 1 ? "passage" : "passages"}
             </summary>
             <ol>
-              {preview.anchors.map(({ original }, i) => (
-                <li key={i}>{original}</li>
-              ))}
+              {preview.blocks.map((b, i) =>
+                "omitted" in b ? (
+                  <li key={i} data-omitted>
+                    Left out: {b.omitted}
+                  </li>
+                ) : (
+                  preview.anchors.slice(b.from, b.to).map(({ original }, k) => (
+                    <li key={`${i}-${k}`} value={b.from + k + 1} data-block={b.kind} data-first={k === 0}>
+                      {original}
+                    </li>
+                  ))
+                ),
+              )}
             </ol>
           </details>
           {preview.skipped > 0 && (
             <p>
-              {preview.skipped} block(s) excluded: code, paragraphs with inline code, or unsupported Markdown.
+              {preview.skipped} {preview.skipped === 1 ? "block is" : "blocks are"} left out. The reviewer is
+              told what kind of thing is there, not what it says.
             </p>
           )}
         </>
       )}
       <ModelPicker engine={engine} />
       <p>
-        Starting a review sends what is listed above, your focus and question to{" "}
+        Starting a review sends the title “{titleOf(editor.base.sourceText, title)}”, what is listed above,
+        your focus and question to{" "}
         <b>
           {modelName(engine.model.id)} at {providerName(engine.model.provider)}
         </b>{" "}

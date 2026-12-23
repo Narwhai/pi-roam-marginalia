@@ -50,10 +50,46 @@ export const failure = (error: string): ReviewResult => ({
   cost: 0,
 });
 
+/** A block of the manuscript: which passages it holds, or what was left out in its place. */
+export type Block =
+  | { kind: "heading" | "paragraph" | "list item" | "quote"; level?: number; from: number; to: number }
+  | { omitted: string };
+export type Read = { texts: string[]; blocks: Block[] };
+/** The manuscript as a request shows it: blocks in order, their passages numbered on request, gaps named. */
+export const outlineOf = ({ texts, blocks }: Read, numbered = false) =>
+  blocks.map((b) =>
+    "omitted" in b
+      ? { omitted: b.omitted }
+      : {
+          block: b.kind,
+          ...(b.level ? { level: b.level } : {}),
+          passages: texts
+            .slice(b.from, b.to)
+            .map((text, i) => (numbered ? { id: b.from + i + 1, text } : text)),
+        },
+  );
+/** What kind of thing a block is that isn't sent. Only this name goes out, never its text. */
+function nameOfOmitted(node: Rich) {
+  if (node.type !== "CodeBlock") return "paragraph with inline code";
+  if (node.marks?.CodeBlockLanguage !== "marginalia-literal") return "code block";
+  const text = (node.content ?? []).map((n) => (n.type === "Text" ? n.param : "\n")).join("");
+  if (/^(```|~~~)/.test(text)) return "code block";
+  if (/^>\s*\[!/.test(text)) return "callout";
+  if (/^\s*!\[/.test(text)) return "image or embed";
+  if (/^\s*\|.*\|/m.test(text)) return "table";
+  if (/^\s*[-*+]\s+\[.\]/m.test(text)) return "task list";
+  if (/^\s*\$\$/.test(text)) return "formula";
+  if (/^\s*([-*_]\s*){3,}$/.test(text)) return "divider";
+  if (/\[\[/.test(text)) return "text with wiki links";
+  return "block with special formatting";
+}
+
 // Wordgard counts UTF-16 text units, one unit per break and two delimiters per non-root plot.
 // Preserve the original offsets even in repeated sentences, nested lists and marked text.
 export function capture(doc: Rich, range: Range | null, limited = true) {
   const anchors: Anchor[] = [];
+  const blocks: Block[] = [];
+  const around: string[] = [];
   let skipped = 0,
     offset = 0,
     total = 0;
@@ -71,7 +107,9 @@ export function capture(doc: Rich, range: Range | null, limited = true) {
     if (type !== "Doc") offset++;
     const start = offset;
     const children = node.content ?? [];
+    around.push(type);
     for (const child of children) visit(child);
+    around.pop();
     if (["Paragraph", "Heading", "CodeBlock"].includes(type)) {
       const a = Math.max(start, range?.from ?? start),
         b = Math.min(offset, range?.to ?? offset);
@@ -81,9 +119,11 @@ export function capture(doc: Rich, range: Range | null, limited = true) {
           children.some(
             (n) => !["Text", "LineBreak"].includes(n.type) || Object.hasOwn(n.marks ?? {}, "Code"),
           )
-        )
+        ) {
           skipped++;
-        else {
+          blocks.push({ omitted: nameOfOmitted(node) });
+        } else {
+          const first = anchors.length;
           const text = children
             .map((n) => (n.type === "Text" ? n.param : "\n"))
             .join("")
@@ -100,6 +140,20 @@ export function capture(doc: Rich, range: Range | null, limited = true) {
             if (limited && anchors.length > 400)
               throw Error("Review up to 400 passages at a time. Select a shorter section.");
           }
+          if (anchors.length > first)
+            blocks.push({
+              kind:
+                type === "Heading"
+                  ? "heading"
+                  : around.includes("ListItem")
+                    ? "list item"
+                    : around.includes("Blockquote")
+                      ? "quote"
+                      : "paragraph",
+              ...(type === "Heading" ? { level: Number(node.param ?? 1) } : {}),
+              from: first,
+              to: anchors.length,
+            });
         }
       }
     }
@@ -118,5 +172,5 @@ export function capture(doc: Rich, range: Range | null, limited = true) {
   if (range && range.to > offset) throw Error("The selection changed. Select the passage again.");
   if (!anchors.length)
     throw Error("Choose some prose to review. Code and unsupported Markdown blocks are excluded.");
-  return { anchors, skipped };
+  return { anchors, skipped, blocks };
 }

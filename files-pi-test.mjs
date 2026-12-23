@@ -79,6 +79,13 @@ try {
   await button("✓ In file").waitFor();
   console.log("Folder picker, tree and opening OK");
 
+  // A review says what it would send: the post's own title, its blocks, and what is left out.
+  await click("Review");
+  await dialog.getByText("sends the title “A post”", { exact: false }).waitFor();
+  await dialog.getByText("Preview text to send", { exact: false }).click();
+  await dialog.getByText("Left out: image or embed").waitFor();
+  await p.screenshot({ path: "/tmp/review-preview.png" });
+  await click("Cancel");
   // Editing reaches Pi, never the file, until saved. Then only the edited block differs.
   await type("Everyone likes it.", " Really.");
   await p.getByText("Saved to Pi · Not in the file yet").waitFor();

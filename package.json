@@ -1,6 +1,6 @@
 {
   "name": "pi-roam-marginalia",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Personal writing library with Wordgard, Markdown folders on disk, on-demand editorial reviews and re-reviews, conversations and version history.",
   "scripts": {
     "test": "npm run build && node test.mjs && node frame-test.mjs && node --experimental-strip-types test-review.mjs && node --experimental-strip-types disk-test.mjs",

@@ -139,3 +139,12 @@ export function tallyOf(followUps: readonly Pick<FollowUp, "verdict">[]) {
   });
   return parts.length ? `${parts.join(", ")}.` : "";
 }
+
+/** What a manuscript is called: by its own frontmatter, as in a blog post, else by its name here. */
+export function titleOf(raw: string, name: string) {
+  const front = /^\ufeff?(---|\+\+\+)[ \t]*\r?\n([\s\S]*?)^\1[ \t]*\r?$/m.exec(raw);
+  const line =
+    front?.index === 0 ? /^title[ \t]*[:=][ \t]*(\S.*?)[ \t]*\r?$/m.exec(front[2])?.[1] : undefined;
+  const title = line?.replace(/^(["'])(.*)\1$/, "$2").trim();
+  return (title && !/^[|>&*{[]/.test(title) ? title : name).slice(0, 200);
+}

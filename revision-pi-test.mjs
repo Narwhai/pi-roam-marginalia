@@ -60,7 +60,7 @@ let reply;
 if(input.proposed) reply=[];
 else if(input.revised) reply={notes:input.revised.map((n)=>({id:n.id,verdict:/slow/.test(n.passage)?'better':'settled',comment:'Bulk '+n.id}))};
 else if(input.openNotes) reply={notes:input.openNotes.map((n)=>n.passageUnchanged?{id:n.id,verdict:'same',comment:'Nothing moved.'}:{id:n.id,verdict:'better',comment:'Narrower, one step left.'}),overall:input.previous?{improved:'yes',intention:'kept',text:'The claim now fits its evidence.'}:null};
-else if(input.passages) reply=input.earlierNotes?[]:[{passage:1,comment:'Who is everyone?'},{passage:2,comment:'Abrupt?'}];
+else if(input.manuscript) reply=input.earlierNotes?[]:[{passage:1,comment:'Who is everyone?'},{passage:2,comment:'Abrupt?'}];
 else if(input.conversation.at(-1)?.from==='writer') reply={reply:'Answered by '+arg('--model')};
 else reply={verdict:'settled',reply:'That answers it.'};
 const msg={role:'assistant',provider:arg('--provider'),model:arg('--model'),stopReason:'stop',usage:{input:1000,output:50,cacheRead:200,cacheWrite:0,cost:{total:0.002}},content:[{type:'text',text:JSON.stringify(reply)}]};
@@ -133,7 +133,13 @@ console.log(JSON.stringify({type:'message_end',message:msg}));`,
   await status.getByText("Your open notes: 1 better, 1 still open. No new issues flagged.").waitFor();
   assert.equal(calls().length, 7, "Two readings, one check: an empty reading needs none");
   const judged = calls().find((c) => c.openNotes && !c.proposed);
-  assert.deepEqual(judged.previous, ["Everyone likes it.", "It ended.", "A quiet last line."]);
+  assert.deepEqual(
+    judged.previous,
+    ["Everyone likes it.", "It ended.", "A quiet last line."].map((text) => ({
+      block: "paragraph",
+      passages: [text],
+    })),
+  );
   assert.equal(await wg.innerText(), "My club likes it a lot.\n\nIt ended.\n\nA quiet last line.");
   await click("Read the overview");
   await dialog.getByText("The claim now fits its evidence.").waitFor();

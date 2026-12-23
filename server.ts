@@ -55,6 +55,7 @@ import {
   importedVersion,
   revisedNotes,
   textOf,
+  titleOf,
   type Version,
 } from "./revision.ts";
 import type { Note } from "./editor.ts";
@@ -84,7 +85,7 @@ import {
   stampNow,
   stemOf,
 } from "./disk.ts";
-import { capture, failure, staleReview } from "./review.ts";
+import { capture, failure, type Read, staleReview } from "./review.ts";
 
 const Book = marginalia.table("manuscripts", {
   version: 1,
@@ -426,13 +427,18 @@ export default defineFacet((host) => {
         store = self.get(Store, {});
       const runtime = self.registry(ServerRuntime);
       /** An open note with what a question about it sends, from the saved manuscript. */
+      const titleNow = async ({ entry, body }: Manuscript, ctx: Ctx<PiRoamPrincipal>) => {
+        const link = await store.linkOf({ person, id: entry.id }, ctx);
+        return titleOf(JSON.parse(body).raw, link ? stemOf(link.path) : entry.title);
+      };
       const threadOf = async (id: string, noteId: number, ctx: Ctx<PiRoamPrincipal>) => {
         const book = await store.open({ person, id }, ctx);
         if (!book || book.entry.archived) return undefined;
         const draft = JSON.parse(book.body);
         const note = draft.notes.find((n: { id: number }) => n.id === noteId);
         if (!note || note.closed) return undefined;
-        return { note, input: threadInput(docOf(book.body), note, cleanBrief(draft.brief)) };
+        const title = await titleNow(book, ctx);
+        return { note, input: threadInput(docOf(book.body), note, cleanBrief(draft.brief), { title }) };
       };
       const isOwner = async (ctx: Ctx<PiRoamPrincipal>) =>
         await ctx.get(OwnerAccess, { callerKey: callerKeyOf(caller) });
@@ -542,15 +548,17 @@ export default defineFacet((host) => {
               if (!book) return failure(staleReview);
               const draft = JSON.parse(book.body),
                 doc = docOf(book.body);
-              const texts = capture(doc, range).anchors.map((a) => a.original);
+              const { anchors, blocks } = capture(doc, range);
+              const texts = anchors.map((a) => a.original);
               if (texts.length !== passages.length || texts.some((t, i) => t !== passages[i]))
                 return failure(staleReview);
-              let previous: string[] | undefined;
+              let previous: Read | undefined;
               if (compare !== null) {
                 const body = range ? null : await store.version({ person, id, version: compare }, ctx);
                 if (!body) return failure("That earlier version is not available for this review.");
                 try {
-                  previous = capture(docOf(body), null).anchors.map((a) => a.original);
+                  const read = capture(docOf(body), null);
+                  previous = { texts: read.anchors.map((a) => a.original), blocks: read.blocks };
                 } catch {
                   return failure("That earlier version is too long, or has no prose to compare with.");
                 }
@@ -567,7 +575,13 @@ export default defineFacet((host) => {
                   }
                   return complete(policy, input, careful);
                 },
-                { brief: cleanBrief(draft.brief), earlier: earlierNotes(doc, draft.notes, range), previous },
+                {
+                  title: await titleNow(book, ctx),
+                  blocks,
+                  brief: cleanBrief(draft.brief),
+                  earlier: earlierNotes(doc, draft.notes, range),
+                  previous,
+                },
               );
               if (superseded) return failure(staleReview);
               signal.throwIfAborted();
@@ -626,8 +640,15 @@ export default defineFacet((host) => {
                 doc = docOf(book.body);
               const revised = revisedNotes<Note>(notes, (n) => textAt(doc, n)).slice(0, followLimit);
               if (!revised.length) return fail(threadChanged);
-              const threads = revised.map((n) => ({ note: n.id, ...threadInput(doc, n, undefined, 3000) }));
-              return recheckAll(threads, cleanBrief(brief), complete);
+              const threads = revised.map((n) => ({
+                note: n.id,
+                ...threadInput(doc, n, undefined, { limit: 3000 }),
+              }));
+              return recheckAll(
+                threads,
+                { title: await titleNow(book, ctx), brief: cleanBrief(brief) },
+                complete,
+              );
             },
           );
         },

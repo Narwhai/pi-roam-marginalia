@@ -63,7 +63,7 @@ if(process.argv.includes('--list-models')){console.log('provider model context\\
 const input=JSON.parse(fs.readFileSync(0,'utf8'));
 fs.appendFileSync(${JSON.stringify(log)},JSON.stringify(input)+'\\n');
 const last=input.conversation?.at(-1)?.text ?? '';
-const reply=input.proposed ? (last==='veto' ? ['Answer to'] : []) : input.passages ? [] : {reply:'Answer to: '+last};
+const reply=input.proposed ? (last==='veto' ? ['Answer to'] : []) : input.manuscript ? [] : {reply:'Answer to: '+last};
 const msg={role:'assistant',provider:arg('--provider'),model:arg('--model'),stopReason:'stop',usage:{input:1000,output:50,cacheRead:200,cacheWrite:0,cost:{total:0.002}},content:[{type:'text',text:JSON.stringify(reply)}]};
 setTimeout(()=>console.log(JSON.stringify({type:'message_end',message:msg})),last.startsWith('slow')?1500:0);`,
     { mode: 0o700 },
@@ -112,6 +112,7 @@ setTimeout(()=>console.log(JSON.stringify({type:'message_end',message:msg})),las
   assert.equal(calls().length, 2);
   assert.deepEqual(calls()[0], {
     brief: { audience: "Night walkers" },
+    title: "Talk",
     passage: "The light was on.",
     before: ["First line here."],
     after: ["Last line here."],

@@ -41,7 +41,7 @@ const config = [
   schema.link(),
 ];
 const doc = GardState.create({ config, doc: parse(raw).doc }).doc;
-const { anchors, skipped } = capture(doc.toJSON(), null);
+const { anchors, skipped, blocks } = capture(doc.toJSON(), null);
 assert.equal(skipped, 3);
 const passages = anchors.map((a) => a.original);
 assert.deepEqual(passages, [
@@ -59,6 +59,53 @@ assert.deepEqual(capture(doc.toJSON(), { from, to: to - 1 }).anchors, [
   { from, to: to - 1, original: "This repeats" },
 ]);
 assert.throws(() => capture(parse("a".repeat(24001)).doc, null));
+// What the reviewer is told of the structure: every block in order, and only the kind of what is left out.
+{
+  const { outlineOf } = await import("./review.ts");
+  const { titleOf } = await import("./revision.ts");
+  assert.deepEqual(outlineOf({ texts: passages, blocks }, true), [
+    { block: "heading", level: 1, passages: [{ id: 1, text: "Title" }] },
+    {
+      block: "list item",
+      passages: [
+        { id: 2, text: "A bold link 🪶." },
+        { id: 3, text: "This repeats." },
+      ],
+    },
+    { block: "list item", passages: [{ id: 4, text: "This repeats." }] },
+    { block: "quote", passages: [{ id: 5, text: "Another sentence\nacross lines." }] },
+    { omitted: "paragraph with inline code" },
+    { omitted: "code block" },
+    { omitted: "text with wiki links" },
+  ]);
+  const kinds = (raw) =>
+    capture(parse("Prose.\n\n" + raw).doc, null)
+      .blocks.slice(1)
+      .map((b) => b.omitted ?? b.kind);
+  for (const [raw, kind] of [
+    ["![[PRIVATE.png]]", "image or embed"],
+    ["![PRIVATE](a.png)", "image or embed"],
+    ["> [!note] PRIVATE", "callout"],
+    ["| PRIVATE | b |\n| - | - |\n| c | d |", "table"],
+    ["- [ ] PRIVATE", "task list"],
+    ["$$\nPRIVATE\n$$", "formula"],
+    ["---", "divider"],
+    ["```js\nPRIVATE\n```", "code block"],
+    ["Two. Sentences.", "paragraph"],
+  ])
+    assert.deepEqual(kinds(raw), [kind], raw);
+  // Of the frontmatter only the title is ever used.
+  for (const [raw, title] of [
+    ['---\nsecret: PRIVATE\ntitle: "A: post"\n---\nText', "A: post"],
+    ["+++\ntitle = 'Toml'\n+++\nText", "Toml"],
+    ["---\r\ntitle: Windows \r\n---\r\nText", "Windows"],
+    ["---\ntitle: >\n  folded\n---\nText", "file"],
+    ["---\nsubtitle: No\n---\nText", "file"],
+    ["title: Not front\n\nText", "file"],
+    ["Text\n\n---\ntitle: No\n---\n", "file"],
+  ])
+    assert.equal(titleOf(raw, "file"), title, raw);
+}
 console.log("Wordgard offsets, nested blocks, scope, limits, omission of private metadata and code OK");
 const request = { range: null, passages, focus: [...focusAreas], question: "" };
 const notes = [
@@ -76,11 +123,15 @@ for (const output of [
 ])
   assert.equal(parseFindings(output, 2), null);
 const simulate = (...scripts) =>
-  evaluate(request, async (_policy, text) => {
-    assert(!text.includes("PRIVATE"));
-    assert(scripts.length);
-    return scripts.shift();
-  });
+  evaluate(
+    request,
+    async (_policy, text) => {
+      assert(!text.includes("PRIVATE"));
+      assert(scripts.length);
+      return scripts.shift();
+    },
+    { title: "Title here", blocks, earlier: { kept: [], omitted: 0 } },
+  );
 const nothing = { notes: [], followUps: [], overall: null, withheld: 0, error: "", version: "", cost: 0 };
 assert.deepEqual(await simulate("[]"), nothing);
 assert.deepEqual(await simulate(JSON.stringify(notes), '["Second"]'), {
@@ -152,6 +203,10 @@ console.log(
   assert.deepEqual(thread.input.conversation, [{ from: "writer", text: "On purpose." }]);
   assert.deepEqual(thread.input.before, ["Title", "A bold link 🪶.", "This repeats."]);
   assert.deepEqual(thread.input.after, ["Another sentence\nacross lines."]);
+  const placed = threadInput(json, note, brief, { title: "My piece" }).input;
+  assert.deepEqual([placed.title, placed.section, placed.passageIsHeading], ["My piece", "Title", undefined]);
+  const heading = threadInput(json, { ...note, ...anchors[0] }, brief).input;
+  assert.deepEqual([heading.section, heading.passageIsHeading], [undefined, true]);
   assert.equal(unanswered(note.replies), "On purpose.");
   assert.equal(unanswered([...note.replies, { by: "editor", text: "Fine.", at: 2 }]), undefined);
   assert.equal(threadInput(json, { ...note, original: "Old" }, undefined).input.passageWhenNoted, "Old");
@@ -298,7 +353,12 @@ console.log(
     followUp: true,
     compare: "v",
   };
-  const context = { earlier, previous: ["The old claim is wide."] };
+  const context = {
+    title: "On claims",
+    blocks: capture(doc, null).blocks,
+    earlier,
+    previous: { texts: ["The old claim is wide."], blocks: [{ kind: "paragraph", from: 0, to: 1 }] },
+  };
   const sent = [];
   const run = (reply) =>
     evaluate(
@@ -314,7 +374,7 @@ console.log(
     input.comments
       ? "[true]"
       : input.proposed
-        ? JSON.stringify(input.passages ? [] : ["SUPPLIED LINE"])
+        ? JSON.stringify(input.manuscript ? [] : ["SUPPLIED LINE"])
         : input.openNotes
           ? answer(
               [
@@ -331,7 +391,7 @@ console.log(
   assert.deepEqual([result.notes.length, result.withheld, result.overall], [1, 1, whole]);
   assert.equal(sent.length, 4);
   assert(
-    sent.some((i) => i.passages && i.earlierNotes.length === 4),
+    sent.some((i) => i.manuscript && i.earlierNotes.length === 4),
     "New issues know the earlier notes",
   );
   assert(!JSON.stringify(sent).includes("PRIVATE"));
@@ -348,7 +408,10 @@ console.log(
     context,
   );
   assert.equal(calls.length, 2);
-  assert((await evaluate({ ...request, focus: [], followUp: false }, async () => "[]", { earlier })).error);
+  assert(
+    (await evaluate({ ...request, focus: [], followUp: false }, async () => "[]", { blocks: [], earlier }))
+      .error,
+  );
 
   const thread = threadInput(doc, notes[0], undefined);
   const judge = (...scripts) =>
@@ -374,9 +437,9 @@ console.log(
     due.map((n) => n.id),
     [1, 5],
   );
-  const threads = due.map((n) => ({ note: n.id, ...threadInput(doc, n, undefined, 3000) }));
+  const threads = due.map((n) => ({ note: n.id, ...threadInput(doc, n, undefined, { limit: 3000 }) }));
   const bulk = async (...scripts) =>
-    recheckAll(threads, { purpose: "x" }, async (_p, text) => {
+    recheckAll(threads, { title: "On claims", brief: { purpose: "x" } }, async (_p, text) => {
       assert(!text.includes("PRIVATE"));
       return scripts.shift();
     });

@@ -26,6 +26,10 @@ const complete = async (policy, input, careful) => {
   if (verbose) console.log("  raw", out);
   return out;
 };
+const read = (raw) => {
+  const { anchors, blocks } = capture(parse(raw).doc, null);
+  return { texts: anchors.map((a) => a.original), blocks };
+};
 const texts = (raw) => capture(parse(raw).doc, null).anchors;
 const checks = [
   [
@@ -140,7 +144,7 @@ for (const { name, expect, brief, before, now, notes } of wholes) {
       compare: "v",
     },
     complete,
-    { brief, earlier: earlierNotes(doc, made, null), previous: texts(before).map((a) => a.original) },
+    { brief, earlier: earlierNotes(doc, made, null), previous: read(before), blocks: read(now).blocks },
   );
   console.log(
     `\n[${name}] expected ${expect}\n  ${r.error || JSON.stringify({ followUps: r.followUps.map((f) => [f.verdict, f.comment]), overall: r.overall, notes: r.notes.map((n) => [all[n.passage - 1].original, n.comment]), withheld: r.withheld }, null, 1)}`,
@@ -154,9 +158,9 @@ if (!only.length || only.includes("bulk")) {
   const threads = checks.map(([, , was, now, body, replies], i) => {
     const mine = all.slice(next, (next += texts(now).length));
     const note = { from: mine[0].from, to: mine.at(-1).to, original: was, body, review: {}, replies };
-    return { note: i + 1, ...threadInput(doc, note, undefined, 3000) };
+    return { note: i + 1, ...threadInput(doc, note, undefined, { limit: 3000 }) };
   });
-  const r = await recheckAll(threads, undefined, complete);
+  const r = await recheckAll(threads, {}, complete);
   if (r.error) console.log(`\n[bulk] ${r.error}`);
   for (const [i, [name, expected]] of checks.entries()) {
     const f = r.followUps.find((f) => f.note === i + 1);

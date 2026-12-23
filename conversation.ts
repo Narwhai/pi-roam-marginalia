@@ -97,14 +97,32 @@ export function conversationOf(replies: Reply[], limit: number) {
 }
 
 /** What one question sends: the thread without private notes, its passage, and a little text either side. */
-export function threadInput(doc: Rich, note: Thread, brief: Brief | undefined, limit = threadLimit) {
+export function threadInput(
+  doc: Rich,
+  note: Thread,
+  brief: Brief | undefined,
+  { title = "", limit = threadLimit } = {},
+) {
   const current = note.detached ? "" : textAt(doc, note);
   const before: string[] = [],
     after: string[] = [];
+  let section = "",
+    inHeading = false;
   if (!note.detached) {
     let anchors: ReturnType<typeof capture>["anchors"] = [];
     try {
-      anchors = capture(doc, null, false).anchors;
+      const read = capture(doc, null, false);
+      anchors = read.anchors;
+      for (const b of read.blocks) {
+        if ("omitted" in b || anchors[b.from].from >= note.to) continue;
+        if (b.kind !== "heading") continue;
+        inHeading = anchors[b.to - 1].to > note.from;
+        if (!inHeading)
+          section = anchors
+            .slice(b.from, b.to)
+            .map((a) => a.original)
+            .join(" ");
+      }
     } catch {
       /* No prose around it: code only. */
     }
@@ -129,7 +147,10 @@ export function threadInput(doc: Rich, note: Thread, brief: Brief | undefined, l
     about: current || note.original,
     input: {
       ...(brief ? { brief } : {}),
+      ...(title ? { title } : {}),
+      ...(section ? { section } : {}),
       passage: current || note.original,
+      ...(inHeading ? { passageIsHeading: true } : {}),
       ...(current && current !== note.original ? { passageWhenNoted: note.original } : {}),
       ...(current && seen !== note.original && seen !== current ? { passageLastDiscussed: seen } : {}),
       ...(note.detached ? { passageWasDeleted: true } : {}),
