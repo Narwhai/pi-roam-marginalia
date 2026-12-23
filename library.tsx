@@ -11,7 +11,8 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { FolderPicker } from "@earendil-works/pi-roam/v1/web/files";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
+import { addFonts, lookOf } from "./type.ts";
 import { type Entry, type FolderView, Library, type LinkView, type Manuscript } from "./contract.ts";
 import type { Editor } from "./editor.ts";
 import type { FileLink } from "./file-ui.tsx";
@@ -46,6 +47,7 @@ const recovery = web.pageSlot<string>("recovery", {
   initial: "",
   stored: { version: 1, schema: str(), evict: "last" },
 });
+const lookSlot = web.pageSlot<string>("look", { initial: "", stored: { version: 1, schema: str() } });
 type Form = { kind: "new"; raw: string; title: string } | { kind: "edit"; entry: Entry };
 const drafts = (name: string, raw: string) => JSON.stringify({ name, raw, notes: [] });
 function SidebarIcon() {
@@ -65,15 +67,34 @@ function SidebarIcon() {
   );
 }
 
+/** A phone starts with slightly smaller text. */
+const narrow = matchMedia("(max-width: 820px)").matches;
 export function LibraryApp({ held, access, rows: stored, folders, links, place }: Props) {
   const host = useHost(),
     action = useAction(held);
   const [closed, setClosed] = usePageSlot(collapsed);
   const [drawer, setDrawer] = useState(false);
+  const [storedLook, storeLook] = usePageSlot(lookSlot);
+  const look = useMemo(() => lookOf(storedLook), [storedLook]);
+  const [focus, setFocus] = useState(false);
+  const [opened, setOpened] = useState<Autosave | null>(null);
+  useEffect(addFonts, []);
+  const shell = useRef<HTMLDivElement>(null);
+  const alone = focus && !!opened;
+  useLayoutEffect(() => {
+    const el = shell.current;
+    if (!alone || !el) return;
+    // Pi keeps an app beneath its own bar. The browser's top layer is above both.
+    el.popover = "manual";
+    el.showPopover();
+    return () => {
+      el.hidePopover();
+      el.popover = null;
+    };
+  }, [alone]);
   const [filter, filterBy] = useState<"all" | "stars" | "archive">("all");
   const [query, search] = useState("");
   const [form, showForm] = useState<Form | null>(null);
-  const [opened, setOpened] = useState<Autosave | null>(null);
   const [error, warn] = useState("");
   const [busy, working] = useState(false);
   const [, update] = useState(0);
@@ -357,7 +378,7 @@ export function LibraryApp({ held, access, rows: stored, folders, links, place }
     </>
   );
   return (
-    <div className={s.shell} data-closed={closed} data-drawer={drawer}>
+    <div className={s.shell} data-closed={closed} data-drawer={drawer} data-focus={alone} ref={shell}>
       <input
         ref={input}
         type="file"
@@ -593,6 +614,12 @@ export function LibraryApp({ held, access, rows: stored, folders, links, place }
                 : folders.length
                   ? { place: (doc: Editor) => setPlacing({ doc, error: "" }) }
                   : {}),
+              view: {
+                look: storedLook ? look : { ...look, size: narrow ? 18 : look.size },
+                setLook: (look) => storeLook(JSON.stringify(look)),
+                focus,
+                setFocus,
+              },
               past: {
                 list: async (): Promise<Version[]> => {
                   const r = await action.overlap((ctx) => access.versions({ id: active.id }, ctx));

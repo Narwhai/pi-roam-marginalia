@@ -49,6 +49,7 @@ try {
   for (const f of readdirSync(".").filter((f) => /\.(ts|tsx|json|css)$/.test(f)))
     copyFileSync(f, join(root, f));
   cpSync("node_modules", join(root, "node_modules"), { recursive: true });
+  cpSync("fonts", join(root, "fonts"), { recursive: true });
   const fake = join(dir, "mock"),
     code = readFileSync(join(root, "model-cli.ts"), "utf8");
   const mock = code.replace(/const exe\s*=\s*join\(home,[^;]+;/, `const exe=${JSON.stringify(fake)};`);

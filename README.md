@@ -16,6 +16,14 @@ A personal writing library for Pi Roam. Open **Switch app → Marginalia** (`rom
 
 Each review, question and check records its model, calls, tokens and the CLI's estimated price at list price, never its text. Failed and stopped ones count too; a stopped call reports no usage. Subscriptions such as Codex or Copilot are not billed per call, so there the price only shows relative use. Counting started with v0.6.
 
+## Text and focus
+
+**Aa** sets the font, text size, line width and line spacing for all manuscripts on this device. The four fonts come with the plugin (`fonts/`, open licences beside them) and are served by Pi, so they look the same everywhere. A width is a number of characters: about 56, 66 or 80 in any font.
+
+**Focus** (Ctrl/Cmd+Shift+F) leaves only the page. It fades all but the current paragraph and keeps the line being written at one height; each can be turned off. Escape leaves.
+
+**What is typed is what is kept.** Marginalia never turns straight quotes into curly ones, hyphens into dashes, or any typed characters into others, and must never offer to. This is a rule of the project, not a missing feature: `look-pi-test.mjs` holds it to that. Letters are drawn without ligatures too.
+
 ## Folders and files
 
 **＋ Open folder** picks a folder on this device, such as an Obsidian vault or a blog's content, and lists its Markdown files in the sidebar. Hidden folders, `node_modules` and links are left out. For Pi owners only; Marginalia reads and writes only inside folders that are open, and closing one deletes nothing.
@@ -86,6 +94,6 @@ An unmodified document returns the original source. On edits the exporter reuses
 
 `npm ci --ignore-scripts` then `npm run build` bundles a standalone HTML file. Serve only `dist/` on loopback, e.g. `python3 -m http.server 4178 --bind 127.0.0.1 --directory dist`. `npm test` runs standalone tests with Playwright Chromium installed. `npm run test:pi` uses the Pi CLI to install in a temporary separate Pi, test typing and persistence, then stop and remove that temporary Pi. `npm run check` requires the Pi Roam SDK (here a local link under `node_modules/@earendil-works/pi-roam` to the running release). The plugin checker may warn that the SDK is not a dev dependency. The App ID is `roman.marginalia.app`.
 
-`npm run test:files` runs folders and saving against temporary files in a disposable Pi whose home is a temporary folder. `npm run test:reviews` runs the disposable end-to-end review suite with a fake CLI. `node review-pi-test.mjs --live-synthetic` explicitly opts into real model use on a synthetic fixture (up to two calls; run only with permission).
+`npm run test:look` runs fonts, text settings, focus mode and exact typing. `npm run test:files` runs folders and saving against temporary files in a disposable Pi whose home is a temporary folder. `npm run test:reviews` runs the disposable end-to-end review suite with a fake CLI. `node review-pi-test.mjs --live-synthetic` explicitly opts into real model use on a synthetic fixture (up to two calls; run only with permission).
 
 `node --experimental-strip-types talk-live.mjs --live-synthetic [case…]` checks the conversation policy against the real model (`MODEL=provider/id` tries another) on synthetic threads (two calls per case; run only with permission). `revision-live.mjs` does the same for judging revisions.

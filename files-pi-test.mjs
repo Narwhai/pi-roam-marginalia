@@ -56,6 +56,7 @@ try {
   for (const f of readdirSync(".").filter((f) => /\.(ts|tsx|json|css)$/.test(f)))
     copyFileSync(f, join(root, f));
   cpSync("node_modules", join(root, "node_modules"), { recursive: true });
+  cpSync("fonts", join(root, "fonts"), { recursive: true });
   const url = pi("start", "--port", "0").match(/https?:\/\/\S+/)?.[0];
   pi("plugin", "install", root, "--yes");
   await p.goto(url);

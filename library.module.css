@@ -475,3 +475,20 @@
 .books .folders .folder > div {
   display: flex;
 }
+
+/* Shown as a popover, over Pi's own bar too: nothing but the page. */
+.shell[data-focus="true"] {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  overflow: hidden;
+}
+.shell[data-focus="true"] .sidebar {
+  display: none;
+}

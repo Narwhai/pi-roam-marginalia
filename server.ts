@@ -3,6 +3,7 @@ import {
   arr,
   BACKGROUND_CONTEXT,
   callerKeyOf,
+  contribute,
   type Ctx,
   bool,
   defineFacet,
@@ -25,7 +26,10 @@ import {
   str,
   uuidv7,
 } from "@earendil-works/pi-roam/v1";
-import { OwnerAccess, ServerRuntime, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { readFile } from "node:fs/promises";
+import { pluginFile } from "@earendil-works/chord/plugins";
+import { Http, OwnerAccess, ServerRuntime, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { faces, fontPath } from "./type.ts";
 import { marginalia } from "./plugin.ts";
 import {
   createFields,
@@ -206,7 +210,31 @@ function check(body: string) {
 }
 const threadChanged = "This conversation changed elsewhere. Reopen the manuscript and try again.";
 const wordsIn = (body: string) => textOf(docOf(body)).match(/\S+/gu)?.length ?? 0;
+const fontFiles = new Set<string>(faces.map((f) => f.file));
 export default defineFacet((host) => {
+  // Pi's page takes fonts only from Pi itself. They are open fonts and the same for everyone, so no sign-in.
+  contribute(host, marginalia.id("fonts"), (self) =>
+    self.contribute(Http, {
+      routes: {
+        [`GET ${fontPath}/:file`]: {
+          public: true,
+          handler: async (request) => {
+            const { file = "" } = request.params;
+            if (!fontFiles.has(file)) return { kind: "error", status: 404 };
+            const bytes = await readFile(pluginFile(`fonts/${file}`));
+            return {
+              kind: "bytes",
+              mime: "font/woff2",
+              size: bytes.length,
+              inline: true,
+              read: async (offset, length) => bytes.subarray(offset, offset + length),
+              headers: { "Cache-Control": "public, max-age=31536000, immutable" },
+            };
+          },
+        },
+      },
+    }),
+  );
   host.serve(Store, (_, self) => {
     const books = self.table(Book),
       versions = self.table(Versions),

@@ -18,7 +18,10 @@ import type { Reviewer } from "./review.ts";
 import { Toolbar, ShortcutGuide } from "./toolbar.tsx";
 import { FileBar, LineDiff, useFile, type FileLink } from "./file-ui.tsx";
 import { example, start, type Note, type Draft, type Editor } from "./editor.ts";
+import { useFocus } from "./focus.ts";
+import { LookPanel } from "./look-ui.tsx";
 import { paperCSS } from "./paper.ts";
+import { defaultLook, styleOf, type Look } from "./type.ts";
 import s from "./desk.module.css";
 
 type Storage = { read: () => string; set: (value: string) => boolean };
@@ -202,6 +205,18 @@ function Card({
     </article>
   );
 }
+/** How the page looks, kept by whoever shows it: it outlives the manuscript open now. */
+export type View = {
+  look: Look;
+  setLook: (look: Look) => void;
+  focus: boolean;
+  setFocus: (focus: boolean) => void;
+};
+function useOwnView(): View {
+  const [look, setLook] = useState(defaultLook);
+  const [focus, setFocus] = useState(false);
+  return { look, setLook, focus, setFocus };
+}
 /** What can be done with several notes at once: check every revision, and put away what is settled. */
 function Bulk({
   talk,
@@ -292,8 +307,11 @@ export function Desk({
     file?: FileLink;
     /** Offers to make a file of a manuscript that has none. */
     place?: (doc: Editor) => void;
+    view: View;
   };
 }) {
+  const own = useOwnView();
+  const { look, setLook, focus, setFocus } = library?.view ?? own;
   const [draft, load] = useState(() => restore(storage));
   const holder = useRef<HTMLDivElement>(null),
     rail = useRef<HTMLElement>(null),
@@ -301,7 +319,9 @@ export function Desk({
   const editor = useRef<Editor | null>(null);
   const [active, activate] = useState<number | null>(null),
     [closed, archive] = useState(false),
-    [hidden, hide] = useState(false);
+    [notesHidden, hide] = useState(false);
+  const hidden = notesHidden || focus;
+  const [looking, showLook] = useState(false);
   const [modal, open] = useState<
       "export" | "note" | "keys" | "review" | "brief" | "history" | "compare" | null
     >(null),
@@ -361,6 +381,8 @@ export function Desk({
     };
   }, [active, draft, hidden]);
   const doc = editor.current;
+  const scroller = useRef<HTMLDivElement>(null);
+  const moved = useFocus({ doc, holder, scroller, focus, setFocus, look, busy: modal !== null });
   const notes = doc?.notes() ?? [];
   const visible = notes
     .filter((n) => !!n.closed === closed)
@@ -458,7 +480,19 @@ export function Desk({
   const selectionText = selection ? (doc?.wg.state.doc.textContent(selection) ?? "") : "";
   const words = doc?.wg.state.doc.textContent().match(/\S+/gu)?.length ?? 0;
   return (
-    <div className={s.desk} data-hidden={hidden}>
+    <div
+      className={s.desk}
+      data-hidden={hidden}
+      data-focus={focus}
+      data-steady={look.steady}
+      style={styleOf(look)}
+    >
+      <div className={s.leave} data-moved={moved}>
+        <span>
+          {words} {words === 1 ? "word" : "words"}
+        </span>
+        <button onClick={() => setFocus(false)}>Leave focus (Esc)</button>
+      </div>
       <header className={s.top}>
         {library ? (
           library.header
@@ -531,7 +565,9 @@ export function Desk({
       <Toolbar
         wg={doc?.wg}
         hidden={hidden}
-        toggle={() => hide(!hidden)}
+        toggle={() => hide(!notesHidden)}
+        look={{ shown: looking, toggle: () => showLook(!looking) }}
+        focus={() => setFocus(true)}
         help={() => open("keys")}
         note={
           selection && selectionText.trim()
@@ -542,6 +578,11 @@ export function Desk({
             : undefined
         }
       />
+      {looking && !focus && (
+        <div className={s.lookAt}>
+          <LookPanel look={look} set={setLook} focus={() => setFocus(true)} close={() => showLook(false)} />
+        </div>
+      )}
       {review.banner}
       {file && <FileBar file={file} compare={() => open("compare")} />}
       {file?.problem?.kind === "changed" && modal === "compare" && doc && (
@@ -605,7 +646,7 @@ export function Desk({
         </Sheet>
       )}
       {error && <div role="alert">{error}</div>}
-      <div className={s.scroll}>
+      <div className={s.scroll} ref={scroller}>
         <div className={s.page}>
           <section>
             <div className={s.kicker}>

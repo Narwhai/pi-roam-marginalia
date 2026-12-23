@@ -45,6 +45,7 @@ try {
   for (const f of readdirSync(".").filter((f) => /\.(ts|tsx|json|css)$/.test(f)))
     copyFileSync(f, join(root, f));
   cpSync(join(process.cwd(), "node_modules"), join(root, "node_modules"), { recursive: true });
+  cpSync("fonts", join(root, "fonts"), { recursive: true });
   if (!live) {
     const path = join(root, "model-cli.ts"),
       code = readFileSync(path, "utf8");

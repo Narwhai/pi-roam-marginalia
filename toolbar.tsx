@@ -4,6 +4,7 @@ import { undoButton, redoButton } from "wordgard/history";
 import { Heading, Paragraph, CodeBlock } from "wordgard/types";
 import * as schema from "wordgard/schema";
 import type { Wordgard } from "wordgard/editor";
+import { focusKeys } from "./look-ui.tsx";
 import s from "./desk.module.css";
 
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -73,6 +74,7 @@ export function ShortcutGuide() {
     ["Heading 1–6", `${alt}+1–6`],
     ["Code block", `${alt}+7`],
     ...tools.map(([name, , , key]) => [name, key]),
+    ["Focus mode", "Shift+F"],
   ];
   return (
     <>
@@ -99,12 +101,17 @@ export function Toolbar({
   note,
   hidden,
   toggle,
+  look,
+  focus,
 }: {
   wg?: Wordgard;
   help: () => void;
   note?: () => void;
   hidden: boolean;
   toggle: () => void;
+  /** Opens the text settings, and says whether they are. */
+  look: { shown: boolean; toggle: () => void };
+  focus: () => void;
 }) {
   // Only the manuscript receives extra shortcuts. Wordgard supplies the normal
   // text and history bindings, as well as Ctrl+Shift+0…6 for block styles.
@@ -201,6 +208,19 @@ export function Toolbar({
         ＋ Note
       </button>
       <div className={s.extras}>
+        <button
+          data-look
+          className={s.aa}
+          aria-label="Text and focus"
+          title="Font, size, line width and focus mode"
+          aria-expanded={look.shown}
+          onClick={look.toggle}
+        >
+          Aa
+        </button>
+        <button title={`Focus mode (${focusKeys})`} onClick={focus}>
+          Focus
+        </button>
         <button aria-label="Keyboard shortcuts" title="Keyboard shortcuts" onClick={help}>
           <Glyph name="keyboard" />
         </button>

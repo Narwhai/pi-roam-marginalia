@@ -199,10 +199,11 @@
 }
 .page {
   display: grid;
-  grid-template-columns: minmax(0, 772px) minmax(260px, 312px);
+  /* The text at its full line, and the paper around it. */
+  --sheet: calc(var(--measure) + 2 * clamp(25px, 4.6cqw, 56px) + 2px);
+  grid-template-columns: minmax(0, var(--sheet)) minmax(260px, 312px);
   gap: clamp(22px, 3.2%, 44px);
   align-items: start;
-  max-width: 1240px;
   margin: auto;
   padding: 27px 3% 96px;
   justify-content: center;
@@ -276,7 +277,7 @@
   --wash: #ede5f6;
 }
 .desk[data-hidden="true"] .page {
-  grid-template-columns: minmax(0, 772px);
+  grid-template-columns: minmax(0, var(--sheet));
 }
 .desk[data-hidden="true"] [data-thread] {
   background: none;
@@ -444,7 +445,7 @@
 }
 @container (width<820px) {
   .page {
-    grid-template-columns: minmax(0, 772px);
+    grid-template-columns: minmax(0, var(--sheet));
     padding-top: 26px;
     gap: 30px;
   }
@@ -956,4 +957,185 @@
   color: var(--green);
   font-size: 12px;
   padding: 2px 6px;
+}
+
+.toolbar {
+  position: relative;
+}
+.look {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: clamp(12px, 4%, 72px);
+  z-index: 6;
+  width: min(350px, calc(100% - 24px));
+  max-height: 72vh;
+  overflow: auto;
+  padding: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  box-shadow: 0 16px 50px #14201a2e;
+  font-size: 13px;
+}
+.fonts {
+  display: grid;
+  gap: 3px;
+  margin-bottom: 10px;
+}
+.desk .look .fonts button {
+  display: block;
+  height: auto;
+  width: 100%;
+  padding: 7px 10px;
+  text-align: left;
+  white-space: normal;
+  border: 1px solid transparent;
+}
+.fonts span {
+  display: block;
+  font-size: 17px;
+  line-height: 1.35;
+  color: var(--ink);
+}
+.look small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.desk .look .fonts button[aria-pressed="true"] {
+  background: #dfeee7;
+  border-color: #b9d3c6;
+}
+.choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+}
+.choice > div {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--bg);
+  border-radius: 8px;
+}
+.desk .look .choice button {
+  height: 27px;
+  min-width: 40px;
+  padding: 0 9px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+.desk .look .choice button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--green);
+  font-weight: 600;
+  box-shadow: 0 1px 2px #172b221f;
+}
+.choice output {
+  min-width: 26px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.look fieldset {
+  border: none;
+  border-top: 1px solid var(--line);
+  margin: 10px 0 0;
+  padding: 11px 0 0;
+}
+.look legend {
+  float: left;
+  width: 100%;
+  font-weight: 600;
+  margin-bottom: 5px;
+}
+.look kbd {
+  float: right;
+  font:
+    11px ui-monospace,
+    monospace;
+  color: var(--muted);
+}
+.look label {
+  display: flex;
+  clear: both;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.desk .look input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--green);
+}
+.look footer {
+  display: flex;
+  justify-content: space-between;
+  margin: 11px 0 8px;
+}
+.desk .look footer .solid {
+  height: auto;
+  padding: 8px 13px;
+}
+.aa {
+  font-family: Georgia, serif;
+  font-size: 15px;
+}
+.leave {
+  display: none;
+}
+.desk[data-focus="true"] > :is(.top, .toolbar, .status) {
+  display: none;
+}
+.desk[data-focus="true"] {
+  background: var(--paper);
+}
+.desk[data-focus="true"] .kicker {
+  visibility: hidden;
+}
+.desk[data-focus="true"] .paper {
+  border-color: transparent;
+  box-shadow: none;
+}
+.desk[data-focus="true"] .scroll {
+  scrollbar-width: none;
+}
+.desk[data-focus="true"] .page {
+  padding-block: 9vh 40vh;
+}
+.desk[data-focus="true"][data-steady="true"] .page {
+  padding-block: 34vh 60vh;
+}
+.desk[data-focus="true"] .leave {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  z-index: 5;
+  color: var(--muted);
+  font-size: 12px;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.desk[data-focus="true"] .leave:is(:hover, :focus-within, [data-moved="true"]) {
+  opacity: 1;
+}
+.desk .leave button {
+  background: var(--bg);
+}
+.lookAt {
+  position: relative;
+  height: 0;
+  z-index: 6;
+}
+.lookAt .look {
+  top: 6px;
 }
