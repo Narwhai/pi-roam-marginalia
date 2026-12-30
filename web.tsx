@@ -7,9 +7,11 @@ import {
   useThings,
   useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
+import { homePart } from "@earendil-works/pi-roam/v1/web/home";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { Library, messages } from "./contract.ts";
 import { marginalia } from "./plugin.ts";
+import { MarginaliaTile } from "./home-tile.tsx";
 import { LibraryApp } from "./library.tsx";
 
 function AtRoot({ pi }: { pi: WorkspaceId }) {
@@ -45,6 +47,7 @@ function App() {
   return <AtRoot pi={root.held.data.info.workspace} />;
 }
 export default defineFacet((_host, self) => {
+  homePart(self, { slot: "tile", part: marginalia.id("tile"), component: MarginaliaTile });
   self.contribute(Translations, messages.translations);
   thingPage(self, Library, { title: messages.message("library"), icon: AppsIcon, views: [] });
   appView(self, {
